@@ -32,16 +32,19 @@ All scores grow with hardness. Comparisons of an instance with the rest of the d
 
 | Path | Contents |
 |---|---|
-| `src/tsihm/data/` | UCR loading (aeon), dataset checks |
+| `src/tsihm/data/` | UCR loading (aeon), the fixed list of the study's datasets, inventory |
 | `src/tsihm/distances.py` | Euclidean/DTW/MSM/ERP matrices and neighbourhoods, cached |
 | `src/tsihm/pool/` | Pool of eight TSC classifiers (one per family), out-of-fold probabilities, resumable member by member |
 | `src/tsihm/reference/` | Model-based hardness references built from the pool |
-| `src/tsihm/measures/classic/` | Classical measures, one module per family |
 | `src/tsihm/measures/classic/` | The 19 classical measures, as published (neighbourhood ones with Euclidean and DTW) |
 | `src/tsihm/measures/temporal/` | Time-series measures, one package per family: `neighborhood/`, `tree/`, `feature/`, `model/`, `outlier/` |
 | `src/tsihm/measures/pipeline.py` | `HardnessEvaluator`: all measures on a dataset, timed |
 | `src/tsihm/evaluation/` | Spearman, Friedman/Nemenyi, Wilcoxon + Holm |
 | `src/tsihm/experiment.py` | The protocol and its command line |
+| `src/tsihm/analysis/` | Analyses that only read the artifacts: `report`, `timing`, `ablation/{pool,components}` |
+| `src/tsihm/validation/` | Controlled experiments with their own artifacts: synthetic factors, localisation |
+| `src/tsihm/paper/` | Tables, numbers and figures of `paper/main.tex`, generated from the artifacts |
+| `docs/plan.md` | What is left to do for the journal version, and in which order |
 
 Each TS-IHM module exposes the per-instance function (`temporal_kdn_profile(x, X_train, y_train, ...)`, ...) and a `BaseTSMeasure` class that scores a whole dataset leave-one-out.
 
@@ -56,37 +59,49 @@ poetry install
 
 ## Running everything
 
+Every analysis is a stage of `reproduce.sh`, and every stage resumes from what is on disk:
+
 ```bash
-./run_all.sh              # the five seeds (SEEDS="0" for one): the 17 UCR datasets, the report, the synthetic experiment
-FAST=1 ./run_all.sh       # same with a three-member pool, for a smoke run
+./reproduce.sh                    # all stages, five seeds
+./reproduce.sh ablation paper     # only these stages
+./reproduce.sh --list             # the stages and what each writes
+SEEDS="0" ./reproduce.sh          # one seed
+MAX_INSTANCES=1000 ./reproduce.sh experiment   # skip datasets with more than 1000 series
+FAST=1 ./reproduce.sh experiment  # three-member pool, for a smoke run
 ```
 
-It runs four steps, each resuming from what is on disk. The synthetic data are a **separate experiment**, as in the multi-target protocol: each of the 23 controlled conditions goes through the same steps as a real dataset (pool, references, all measures, correlations), but with its own artifacts under `artifacts/synthetic/`, and conditions are interventions, not datasets, so they never enter the tests over the real ones. `python -m tsihm.report` reads only the real datasets.
+The datasets are fixed in `tsihm.data.DATASETS`: the 85 of the benchmark of Bagnall et al. (2017), the standard set of the field, plus Chinatown (86). Everything is written to `artifacts/`:
 
-| Step | Command | Output |
+| Stage | Module | Output |
 |---|---|---|
-| real datasets | `python -m tsihm.experiment` | `artifacts/seed=0/<dataset>/` |
-| comparison | `python -m tsihm.report artifacts` | printed, and `artifacts/report.txt` |
-| synthetic | `python -m tsihm.validation factors` | `artifacts/synthetic/seed=0/<condition>/`, `factor_trends_*.csv` |
-| mechanism | `python -m tsihm.validation localisation` | `artifacts/synthetic/localisation_grid.csv` |
+| `inventory` | `tsihm.data` | `datasets.csv`: size of every dataset of the study |
+| `experiment` | `tsihm.experiment` | `seed=<s>/<dataset>/`, `correlation_<reference>.csv`, `skipped.csv` |
+| `report` | `tsihm.analysis.report` | `report.txt` |
+| `synthetic` | `tsihm.validation factors` | `synthetic/` (a separate experiment) |
+| `localisation` | `tsihm.validation localisation` | `synthetic/` |
+| `ablation` | `tsihm.analysis.ablation {pool,components}` | `ablation_*.csv` |
+| `timing` | `tsihm.analysis.timing` | `standalone_timing/` |
+| `paper` | `tsihm.paper` | `paper/generated/*.tex`, `paper/figures/*.pdf`, `paper/main.pdf` |
 
-The synthetic factors are noise, class overlap, phase shift, time warping, series length and number of classes, moved one at a time from a base condition. The localisation check plants a conflict in a known region of some series and asks whether the temporal profile peaks there.
+The stages of `docs/plan.md` that are not written yet (`rank_metrics`, `statistics`, `sensitivity`, `meta`, `combination`, `embedding`, `label_noise`, `utility`) are already in the script: they print that they are planned and are skipped (`STRICT=1` stops instead), and run as soon as their module exists.
+
+Datasets with missing values, a class smaller than the number of folds, more series than `MAX_INSTANCES`, or that fail (for instance out of memory) are skipped, listed in `skipped.csv` with the reason, and the run goes on with the next one. The synthetic data are a **separate experiment**: each of the 23 controlled conditions goes through the same steps as a real dataset, with its own artifacts under `artifacts/synthetic/`, and conditions are interventions, not datasets, so they never enter the tests over the real ones. The synthetic factors are noise, class overlap, phase shift, time warping, series length and number of classes, moved one at a time from a base condition. The localisation check plants a conflict in a known region of some series and asks whether the temporal profile peaks there.
 
 ## Running
 
 ```bash
-poetry run python -m tsihm.experiment --fast --datasets Coffee --seeds 0   # smoke run
-poetry run python -m tsihm.experiment                                      # 17 datasets, 5 seeds
+poetry run python -m tsihm.experiment --fast --datasets Coffee --seeds 0 --out /tmp/smoke   # smoke run
+poetry run python -m tsihm.experiment                                      # all datasets, 5 seeds -> artifacts
 ```
 
 The pool has one member per family of the taxonomy of Middlehurst et al. (2024): `knn_dtw` (distance), `boss` (dictionary), `rdst` (shapelet), `catch22` (feature), `tsf` (interval), `rocket` (convolution), `fcn` (deep learning, a small PyTorch FCN, since aeon's deep classifiers need TensorFlow) and `hc2` (hybrid, HIVE-COTE 2 with far fewer shapelets, trees, kernels and parameter samples than its defaults, to stay affordable). All are calibrated. Out-of-fold probabilities are stored member by member, each signed with its settings: adding a member runs that member alone, on the folds of the stored ones, and the references and correlations are then rebuilt from the larger pool.
 
-The datasets are the 17 UCR sets commonly used to evaluate counterfactual explanations for TSC; train and test splits are merged. Per dataset and seed, artifacts go to `artifacts/seed=<seed>/<dataset>/` (`oof_probabilities.npz`, `pool_scores.csv`, `references.csv`, `measures.csv`, `timings.csv`) and an interrupted run resumes from them. Correlations are averaged over seeds per dataset (`artifacts/correlation_<reference>.csv`).
+Train and test splits are merged. Per dataset and seed, artifacts go to `artifacts/seed=<seed>/<dataset>/` (`oof_probabilities.npz`, `pool_scores.csv`, `references.csv`, `measures.csv`, `timings.csv`) and an interrupted run resumes from them. Correlations are averaged over seeds per dataset (`artifacts/correlation_<reference>.csv`).
 
 Then compare the measures over all datasets:
 
 ```bash
-poetry run python -m tsihm.report artifacts
+poetry run python -m tsihm.analysis.report artifacts
 ```
 
 For each reference it prints the ranking (mean rho, worst dataset, wins), the Friedman ranks with the Nemenyi critical difference (descriptive), and the main test: each TS-IHM measure against the strongest classical measure, chosen leave-one-out, by a paired Wilcoxon over datasets with Holm correction.

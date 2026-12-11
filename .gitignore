@@ -6,3 +6,11 @@ __pycache__/
 .ipynb_checkpoints/
 data/
 artifacts/
+
+# LaTeX build files of paper/
+paper/*.aux
+paper/*.log
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.out
+paper/*.toc

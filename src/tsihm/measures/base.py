@@ -27,6 +27,19 @@ class BaseTSMeasure(ABC):
     #: Bumped when the definition changes, so that scores stored by an older one are recomputed.
     version: ClassVar[int] = 1
 
+    @property
+    def seed_dependent(self) -> bool:
+        """Whether the score changes with the seed (a random model, sample or projection).
+
+        A measure that is a deterministic function of the dataset gives the same scores for every
+        seed, so a run of another seed can lend them. By default a measure is taken to depend on
+        the seed if it, or the suite it reads from, holds a ``random_state``.
+        """
+        return any(
+            getattr(holder, "random_state", None) is not None
+            for holder in (self, getattr(self, "suite", None))
+        )
+
     @abstractmethod
     def score(self, X: np.ndarray, y: np.ndarray, cache: DistanceCache | None = None) -> np.ndarray:
         """Hardness of each instance, shape ``(n,)``.

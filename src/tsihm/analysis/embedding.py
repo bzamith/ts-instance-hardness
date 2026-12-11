@@ -1,0 +1,117 @@
+"""Does a two-dimensional map of the measures separate the hard series from the easy ones?
+
+In the spirit of instance space analysis (Smith-Miles; PyHard): each series is a point described by
+its measures, projected to the plane, and the question is whether hardness has a place there. Two
+projections of the within-dataset ranks of the measures: PCA, which does not look at hardness, and
+PLS, whose two axes are chosen to follow it. Hard means the top quartile of the reference. The
+separation is the cross-validated AUC of a logistic regression on the two coordinates, set between
+two bounds: the best single measure and a logistic regression on all of them.
+
+The coordinates of every dataset are kept for plotting.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sklearn.cross_decomposition import PLSRegression
+from sklearn.decomposition import PCA
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import StratifiedKFold
+
+from ..data import add_dataset_filter, completed
+from ..layout import ROOT
+from ..reference import REFERENCES
+from ..seeds import SEEDS
+from .combination import unit_ranks
+from .runs import read_run
+
+MIN_PER_SIDE = 10
+FOLDS = 5
+
+
+def hard_labels(reference: np.ndarray) -> np.ndarray | None:
+    """The top quartile of the reference (everything above zero when a coarse reference piles up there)."""
+    hard = reference >= np.quantile(reference, 0.75)
+    if hard.all():
+        hard = reference > 0
+    if min(hard.sum(), (~hard).sum()) < MIN_PER_SIDE:
+        return None
+    return hard
+
+
+def cross_validated_auc(
+    features: np.ndarray, hard: np.ndarray, reference: np.ndarray | None = None
+) -> float:
+    """AUC of a logistic regression on ``features`` (or on their two PLS axes, when ``reference`` is given).
+
+    The PLS axes are fitted on the training folds only: they are chosen by looking at hardness, so
+    fitting them on all the series would leak the answer into the score.
+    """
+    scores = np.empty(len(hard))
+    for train, test in StratifiedKFold(FOLDS, shuffle=True, random_state=0).split(features, hard):
+        fit, apply = features[train], features
+        if reference is not None:
+            pls = PLSRegression(2).fit(fit, reference[train])
+            fit, apply = pls.transform(fit), pls.transform(features)
+        model = LogisticRegression(max_iter=1000).fit(fit, hard[train])
+        scores[test] = model.predict_proba(apply[test])[:, 1]
+    return float(roc_auc_score(hard, scores))
+
+
+def embed(measures: pd.DataFrame, reference: np.ndarray) -> tuple[pd.DataFrame, dict[str, float]]:
+    """Coordinates of every series and the AUC of each projection, for one dataset and reference."""
+    hard = hard_labels(reference)
+    ranks = unit_ranks(measures.to_numpy(float))
+    pca = PCA(2).fit_transform(ranks)
+    pls = PLSRegression(2).fit(ranks, reference).transform(ranks)
+    coordinates = pd.DataFrame(
+        {"pca_1": pca[:, 0], "pca_2": pca[:, 1], "pls_1": pls[:, 0], "pls_2": pls[:, 1]}
+    )
+    if hard is None:
+        return coordinates, dict.fromkeys(
+            ("auc_pca", "auc_pls", "auc_best_single", "auc_all"), np.nan
+        )
+    single = [roc_auc_score(hard, ranks[:, j]) for j in range(ranks.shape[1])]
+    return coordinates, {
+        "auc_pca": cross_validated_auc(pca, hard),
+        "auc_pls": cross_validated_auc(ranks, hard, reference),
+        "auc_best_single": float(max(single)),
+        "auc_all": cross_validated_auc(ranks, hard),
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("artifacts", type=Path, nargs="?", default=ROOT)
+    parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
+    add_dataset_filter(parser)
+    args = parser.parse_args(argv)
+
+    out = args.artifacts / "embedding"
+    out.mkdir(parents=True, exist_ok=True)
+    seed = args.seeds[0]
+    datasets = completed(args.artifacts, args.datasets, args.seeds)
+    rows: dict[str, dict[str, dict[str, float]]] = {kind: {} for kind in REFERENCES}
+    for name in datasets:
+        measures, references = read_run(args.artifacts, name, seed)
+        measures = measures.loc[:, measures.notna().all() & (measures.nunique() > 1)]
+        for kind in REFERENCES:
+            coordinates, rows[kind][name] = embed(measures, references[kind].to_numpy(float))
+            coordinates.assign(reference=references[kind]).to_csv(
+                out / f"coordinates_{kind}_{name}.csv", index=False
+            )
+    for kind, by_dataset in rows.items():
+        table = pd.DataFrame(by_dataset).T
+        table.to_csv(out / f"auc_{kind}.csv")
+        print(f"\n{'=' * 8} reference: {kind} (seed {seed}) {'=' * 8}")
+        print(table.agg(["mean", "min"]).round(3).to_string())
+
+
+if __name__ == "__main__":
+    main()

@@ -35,6 +35,7 @@ OVERLAP_CODES: tuple[str, ...] = ("F1", "F2", "F3", "F4")
 #: Spaces on which each family is computed.
 LIKELIHOOD_SPACES: tuple[str, ...] = ("catch22", "interval", "fourier", "window", "minirocket")
 OVERLAP_SPACES: tuple[str, ...] = ("catch22", "interval", "fourier", "window")
+RANDOM_SPACES: tuple[str, ...] = ("interval", "minirocket")
 
 
 def fourier_features(X: np.ndarray) -> np.ndarray:
@@ -87,6 +88,11 @@ class FeatureClassicMeasure(BaseTSMeasure):
         self.code = code
         self.suite = suite
         self.name = f"{code}_{suite.space}"
+
+    @property
+    def seed_dependent(self) -> bool:
+        """Random intervals and MiniRocket kernels depend on the seed; the other spaces do not."""
+        return self.suite.space in RANDOM_SPACES
 
     def score(self, X, y, cache=None) -> np.ndarray:
         return self.suite.hardness(X, y).measure(self.code)

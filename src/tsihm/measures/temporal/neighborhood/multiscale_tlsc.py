@@ -24,6 +24,7 @@ from typing import Literal
 
 import numpy as np
 
+from ....distances import Metric
 from ...classic import neighbors
 from .multiscale_tkdn import MultiScaleProfile
 from .temporal_kdn import windowed_profile
@@ -42,6 +43,7 @@ class MultiScaleTemporalLSC(MultiScaleProfile):
         fractions: Sequence[float] = (0.05, 0.10, 0.20, 0.40),
         alpha: float = 0.5,
         local_measure: LocalMeasure = "lsc",
+        distance: Metric = "dtw",
     ):
         super().__init__(fractions, alpha)
         if local_measure not in LOCAL_MEASURES:
@@ -49,9 +51,11 @@ class MultiScaleTemporalLSC(MultiScaleProfile):
                 f"local_measure must be one of {tuple(LOCAL_MEASURES)}, got {local_measure!r}"
             )
         self.local_measure = local_measure
-        self.name = "mTLSC" if local_measure == "lsc" else "mTN2"
+        self.distance = distance
+        stem = "mTLSC" if local_measure == "lsc" else "mTN2"
+        self.name = stem if distance == "dtw" else f"{stem}_{distance}"
 
     def profile_at(self, X: np.ndarray, y: np.ndarray, window: int) -> np.ndarray:
         return windowed_profile(
-            X, y, window, max(1, window // 2), LOCAL_MEASURES[self.local_measure]
+            X, y, window, max(1, window // 2), LOCAL_MEASURES[self.local_measure], self.distance
         )

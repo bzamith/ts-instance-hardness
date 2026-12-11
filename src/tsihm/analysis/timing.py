@@ -22,12 +22,13 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.model_selection import StratifiedKFold
 
-from .data import DEFAULT_DATASETS, TimeSeriesDataset, load_ucr
-from .distances import DistanceCache
-from .measures import default_measures
-from .pool import default_pool
-from .pool.classifiers import fast_pool
-from .seeds import SEEDS
+from ..data import TimeSeriesDataset, add_dataset_arguments, load_ucr, selected_datasets
+from ..distances import DistanceCache
+from ..layout import ROOT
+from ..measures import default_measures
+from ..pool import default_pool
+from ..pool.classifiers import fast_pool
+from ..seeds import SEEDS
 
 
 def time_measures(
@@ -76,15 +77,15 @@ def summary(measure_seconds: pd.Series, pool_seconds: float) -> pd.DataFrame:
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--datasets", nargs="+", default=list(DEFAULT_DATASETS))
+    add_dataset_arguments(parser)
     parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
-    parser.add_argument("--out", type=Path, default=Path("artifacts"))
+    parser.add_argument("--out", type=Path, default=ROOT)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--measures", nargs="+", default=None, help="names; default: all")
     parser.add_argument("--fast", action="store_true", help="time the three-member pool")
     args = parser.parse_args(argv)
 
-    for name in args.datasets:
+    for name in selected_datasets(args):
         dataset = load_ucr(name)
         for seed in args.seeds:
             folder = args.out / f"seed={seed}" / name

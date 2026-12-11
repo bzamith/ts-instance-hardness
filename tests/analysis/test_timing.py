@@ -3,11 +3,11 @@ import pandas as pd
 import pytest
 
 from tsihm import experiment
+from tsihm.analysis.timing import estimate_pool_seconds, summary, time_measures
 from tsihm.data import TimeSeriesDataset
 from tsihm.measures.temporal import DistanceDisagreement
 from tsihm.pool import cross_val_pool_probabilities
 from tsihm.pool.classifiers import fast_pool
-from tsihm.timing import estimate_pool_seconds, summary, time_measures
 
 
 @pytest.fixture(scope="module")

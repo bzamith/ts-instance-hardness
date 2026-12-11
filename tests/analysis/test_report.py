@@ -1,8 +1,8 @@
 import numpy as np
 import pandas as pd
 
+from tsihm.analysis.report import compare
 from tsihm.evaluation import leave_one_out_best
-from tsihm.report import compare
 
 
 def test_leave_one_out_comparator_never_sees_the_held_out_dataset():

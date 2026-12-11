@@ -85,7 +85,9 @@ def default_pool(
         [
             (
                 "knn_dtw",
-                KNeighborsTimeSeriesClassifier(distance="dtw", n_neighbors=5, weights="distance"),
+                KNeighborsTimeSeriesClassifier(
+                    distance="dtw", n_neighbors=5, weights="distance", n_jobs=n_jobs
+                ),
             ),
             (
                 "rocket",

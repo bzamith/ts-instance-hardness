@@ -210,6 +210,11 @@ class ClassicMeasure(BaseTSMeasure):
         self.suite = suite if suite is not None else ClassicSuite()
         self.name = f"{code}_{self.suite.distance}" if code in DISTANCE_BASED else code
 
+    @property
+    def seed_dependent(self) -> bool:
+        """Only the trees break ties at random; the other classical measures are deterministic."""
+        return self.code in TREE_BASED
+
     def score(self, X, y, cache=None) -> np.ndarray:
         return self.suite.hardness(X, y, cache).measure(self.code)
 

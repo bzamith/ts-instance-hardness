@@ -117,8 +117,13 @@ def pool_signature(pool: Sequence[PoolMember], cv: int = DEFAULT_CV) -> str:
 
 
 def member_signature(estimator: BaseEstimator) -> str:
-    """Short hash of one member's settings, to tell whether its stored predictions are current."""
-    return hashlib.sha1(repr(estimator).encode()).hexdigest()[:12]
+    """Short hash of one member's settings, to tell whether its stored predictions are current.
+
+    ``n_jobs`` is left out: it changes how fast a member runs, not what it predicts.
+    """
+    serial = clone(estimator)
+    serial.set_params(**{key: 1 for key in serial.get_params() if key.endswith("n_jobs")})
+    return hashlib.sha1(repr(serial).encode()).hexdigest()[:12]
 
 
 def _aligned_probabilities(model: BaseEstimator, X: np.ndarray, classes: np.ndarray) -> np.ndarray:

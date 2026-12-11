@@ -19,7 +19,7 @@ from typing import Literal
 
 import numpy as np
 
-from ....distances import DistanceCache, pairwise
+from ....distances import DistanceCache, Metric, pairwise
 from ...base import BaseTSMeasure
 
 Summary = Literal["mean", "peak", "sparsity"]
@@ -62,17 +62,18 @@ def windowed_profile(
     window_size: int,
     stride: int,
     local_score: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    distance: Metric = "dtw",
 ) -> np.ndarray:
     """A per-series, per-time-point profile of a local hardness measure, shape ``(n, T)``.
 
-    ``local_score(D, y)`` turns the DTW distances between the windows at one position into one score
-    per series; each window then contributes to the time points it covers.
+    ``local_score(D, y)`` turns the ``distance`` (DTW by default) between the windows at one position
+    into one score per series; each window then contributes to the time points it covers.
     """
     X = np.asarray(X, dtype=float)
     starts = window_starts(X.shape[1], window_size, stride)
     per_window = np.empty((len(X), len(starts)))
     for column, start in enumerate(starts):
-        D = pairwise(X[:, start : start + window_size], None, "dtw")
+        D = pairwise(X[:, start : start + window_size], None, distance)
         per_window[:, column] = local_score(D, y)
     return _spread_over_time(per_window, starts, window_size, X.shape[1])
 
@@ -159,6 +160,7 @@ class TemporalKDN(BaseTSMeasure):
         stride: int | None = None,
         k: int = 5,
         summary: Summary = "mean",
+        distance: Metric = "dtw",
     ):
         if summary not in SUMMARY_KEYS:
             raise ValueError(f"summary must be one of {tuple(SUMMARY_KEYS)}, got {summary!r}")
@@ -166,6 +168,7 @@ class TemporalKDN(BaseTSMeasure):
         self.stride = stride
         self.k = k
         self.summary = summary
+        self.distance = distance
 
     def _window_and_stride(self, length: int) -> tuple[int, int]:
         window = self.window_size or min(length, max(8, length // 5))
@@ -175,7 +178,12 @@ class TemporalKDN(BaseTSMeasure):
         """Profiles of every series, shape ``(n, T)``."""
         window_size, stride = self._window_and_stride(X.shape[1])
         return windowed_profile(
-            X, y, window_size, stride, lambda D, labels: _kdn_scores(D, labels, self.k)
+            X,
+            y,
+            window_size,
+            stride,
+            lambda D, labels: _kdn_scores(D, labels, self.k),
+            self.distance,
         )
 
     def score(self, X, y, cache: DistanceCache | None = None) -> np.ndarray:

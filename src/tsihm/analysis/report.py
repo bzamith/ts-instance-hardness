@@ -17,10 +17,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from .evaluation import CorrelationStudy, paired_comparison
-from .evaluation.statistics import leave_one_out_best
-from .measures import default_measures
-from .reference import REFERENCES
+from ..evaluation import CorrelationStudy, paired_comparison
+from ..evaluation.statistics import leave_one_out_best
+from ..layout import ROOT
+from ..measures import default_measures
+from ..reference import REFERENCES
 
 
 def families(columns: Sequence[str]) -> dict[str, str]:
@@ -56,7 +57,7 @@ def compare(table: pd.DataFrame) -> dict[str, pd.DataFrame | float]:
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("artifacts", type=Path, nargs="?", default=Path("artifacts"))
+    parser.add_argument("artifacts", type=Path, nargs="?", default=ROOT)
     args = parser.parse_args(argv)
 
     for reference in REFERENCES:

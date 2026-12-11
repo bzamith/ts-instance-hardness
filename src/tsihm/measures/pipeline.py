@@ -70,6 +70,23 @@ def ts_ihm_measures(random_state: int = 0) -> list[BaseTSMeasure]:
     ]
 
 
+#: Distances, besides DTW, that the multi-scale window measures are also computed with.
+WINDOW_DISTANCES: tuple[Metric, ...] = ("msm", "erp", "sbd")
+
+
+def window_distance_variants() -> list[BaseTSMeasure]:
+    """mTKDN, mTLSC and mTN2 with each of :data:`WINDOW_DISTANCES` inside the windows."""
+    return [
+        measure(distance=distance)
+        for distance in WINDOW_DISTANCES
+        for measure in (
+            MultiScaleTemporalKDN,
+            MultiScaleTemporalLSC,
+            lambda distance: MultiScaleTemporalLSC(local_measure="n2", distance=distance),
+        )
+    ]
+
+
 def proposed_measures(random_state: int = 0) -> list[BaseTSMeasure]:
     """Measures designed to track the pool's errors: multi-scale TKDN, soft neighbourhood
     uncertainty, MiniRocket-space neighbourhoods, perturbation sensitivity, and the tree measures
@@ -78,6 +95,8 @@ def proposed_measures(random_state: int = 0) -> list[BaseTSMeasure]:
     return [
         MultiScaleTemporalKDN(),
         MultiScaleTemporalLSC(),
+        MultiScaleTemporalLSC(local_measure="n2"),
+        *window_distance_variants(),
         WeightedNeighborhoodEntropy(target="entropy"),
         WeightedNeighborhoodEntropy(target="own_class"),
         RocketSpaceKDN(),

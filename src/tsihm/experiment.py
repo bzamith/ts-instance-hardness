@@ -25,9 +25,17 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .data import DEFAULT_DATASETS, TimeSeriesDataset, check_dataset, load_ucr
+from .data import (
+    TimeSeriesDataset,
+    add_dataset_arguments,
+    check_dataset,
+    completed,
+    load_ucr,
+    selected_datasets,
+)
 from .evaluation import CorrelationStudy, spearman_against_reference
-from .measures import HardnessEvaluator, default_measures
+from .layout import ROOT
+from .measures import BaseTSMeasure, HardnessEvaluator, default_measures
 from .pool import (
     OutOfFoldProbabilities,
     cross_val_pool_probabilities,
@@ -119,12 +127,45 @@ def _pool_predictions(
     )
 
 
-def _compute_missing_measures(dataset: TimeSeriesDataset, seed: int, folder: Path) -> pd.DataFrame:
+def _lent_by_other_seeds(
+    folder: Path, candidates: Sequence[BaseTSMeasure]
+) -> dict[str, tuple[np.ndarray, float, int]]:
+    """Scores of seed-independent measures already computed in a run of another seed.
+
+    ``{name: (scores, seconds, version)}``. A measure that is a deterministic function of the
+    dataset gives the same scores whatever the seed, so recomputing it per seed is wasted time,
+    which for the DTW-based ones is most of the cost of the measures.
+    """
+    lent: dict[str, tuple[np.ndarray, float, int]] = {}
+    wanted = {m.name: m for m in candidates if not m.seed_dependent}
+    for sibling in sorted(folder.parent.parent.glob(f"seed=*/{folder.name}")):
+        if sibling == folder or not (sibling / "measures.csv").exists():
+            continue
+        stored = pd.read_csv(sibling / "measures.csv")
+        versions_path, timings_path = sibling / "measure_versions.json", sibling / "timings.csv"
+        versions = json.loads(versions_path.read_text()) if versions_path.exists() else {}
+        timings = (
+            pd.read_csv(timings_path, index_col=0)["seconds"].to_dict()
+            if timings_path.exists()
+            else {}
+        )
+        for name, measure in wanted.items():
+            if name not in lent and name in stored and versions.get(name, 1) == measure.version:
+                lent[name] = (stored[name].to_numpy(), timings.get(name, np.nan), measure.version)
+    return lent
+
+
+def _compute_missing_measures(
+    dataset: TimeSeriesDataset, seed: int, folder: Path, share_across_seeds: bool = False
+) -> pd.DataFrame:
     """Measures of the dataset, computing only the columns not yet on disk or out of date.
 
     Adding a measure to the pipeline therefore costs that measure alone, and a measure whose
     definition changed (its ``version``) is recomputed; the others are read back. Columns stored
     before versions were recorded count as version 1.
+
+    With ``share_across_seeds`` (for datasets that are the same whatever the seed), a missing
+    measure that does not depend on the seed is taken from a run of another seed if there is one.
 
     Each measure is written as soon as it finishes, so an interruption or a failing measure loses
     nothing that was already computed: the next call resumes with the measures still missing.
@@ -143,6 +184,18 @@ def _compute_missing_measures(dataset: TimeSeriesDataset, seed: int, folder: Pat
     ]
     by_name = {m.name: m for m in wanted}
 
+    def save() -> None:
+        stored.to_csv(measures_path, index=False)
+        versions_path.write_text(json.dumps(versions, indent=1))
+        pd.Series(seconds, name="seconds").to_csv(timings_path)
+
+    if missing and share_across_seeds:
+        lent = _lent_by_other_seeds(folder, missing)
+        for name, (scores, took, version) in lent.items():
+            stored[name], versions[name], seconds[name] = scores, version, took
+        missing = [m for m in missing if m.name not in lent]
+        save()
+
     if missing:
         evaluator = HardnessEvaluator(missing)
 
@@ -150,9 +203,7 @@ def _compute_missing_measures(dataset: TimeSeriesDataset, seed: int, folder: Pat
             stored[name] = scores
             versions[name] = by_name[name].version
             seconds[name] = evaluator.timings[name]
-            stored.to_csv(measures_path, index=False)
-            versions_path.write_text(json.dumps(versions, indent=1))
-            pd.Series(seconds, name="seconds").to_csv(timings_path)
+            save()
 
         evaluator.compute(dataset.X, dataset.y, on_result=keep)
 
@@ -162,14 +213,25 @@ def _compute_missing_measures(dataset: TimeSeriesDataset, seed: int, folder: Pat
 
 
 def run_dataset(
-    dataset: TimeSeriesDataset, seed: int, out_dir: Path, fast: bool = False
+    dataset: TimeSeriesDataset,
+    seed: int,
+    out_dir: Path,
+    fast: bool = False,
+    share_across_seeds: bool = False,
+    n_jobs: int = 1,
 ) -> pd.DataFrame:
-    """Run the protocol on one dataset and seed; returns Spearman rho per reference and measure."""
+    """Run the protocol on one dataset and seed; returns Spearman rho per reference and measure.
+
+    ``n_jobs`` is the number of cores the pool members use; it does not change what they predict.
+
+    ``share_across_seeds`` is for datasets that do not change with the seed (the real ones, not the
+    synthetic conditions): seed-independent measures are then computed once and lent to the others.
+    """
+    check_dataset(dataset)
     folder = out_dir / f"seed={seed}" / dataset.name
     folder.mkdir(parents=True, exist_ok=True)
-    check_dataset(dataset)
 
-    pool = fast_pool(seed) if fast else default_pool(seed)
+    pool = fast_pool(seed) if fast else default_pool(seed, n_jobs)
     predictions = _pool_predictions(dataset, seed, folder / "oof_probabilities.npz", pool)
     if predictions.seconds:
         pd.Series(predictions.seconds, name="seconds").rename_axis("model").to_csv(
@@ -182,31 +244,78 @@ def run_dataset(
     references = pd.DataFrame(reference_hardness(dataset.y, predictions))
     references.to_csv(folder / "references.csv", index=False)
 
-    measures = _compute_missing_measures(dataset, seed, folder)
+    measures = _compute_missing_measures(dataset, seed, folder, share_across_seeds)
 
     return pd.DataFrame(
         {name: spearman_against_reference(measures, ref) for name, ref in references.items()}
     )
 
 
-def run(
-    datasets: Sequence[str], seeds: Sequence[int], out_dir: Path, fast: bool = False
-) -> dict[str, CorrelationStudy]:
-    """Run every dataset and seed; correlations are averaged over seeds within a dataset."""
-    per_seed: dict[str, dict[str, list[pd.DataFrame]]] = {}
-    for name in datasets:
-        dataset = load_ucr(name)
+def collect(out_dir: Path, seeds: Sequence[int]) -> dict[str, pd.DataFrame]:
+    """Spearman rho of every measure, per reference (rows: datasets, columns: measures).
+
+    Read from the artifacts on disk, so the table covers every finished dataset of the folder,
+    whatever the last call was asked for, and a partial rerun never shrinks it. Datasets listed in
+    ``skipped.csv`` are left out. Correlations are averaged over seeds within a dataset.
+    """
+    tables: dict[str, dict[str, pd.Series]] = {}
+    for name in completed(out_dir, None, seeds):
+        per_seed: dict[str, list[pd.Series]] = {}
         for seed in seeds:
-            logger.info("running %s, seed %d", name, seed)
-            rho = run_dataset(dataset, seed, out_dir, fast)
-            for reference in rho.columns:
-                per_seed.setdefault(reference, {}).setdefault(name, []).append(rho[reference])
+            folder = out_dir / f"seed={seed}" / name
+            measures, references = pd.read_csv(folder / "measures.csv"), pd.read_csv(
+                folder / "references.csv"
+            )
+            for reference in references:
+                per_seed.setdefault(reference, []).append(
+                    spearman_against_reference(measures, references[reference])
+                )
+        for reference, rows in per_seed.items():
+            tables.setdefault(reference, {})[name] = pd.concat(rows, axis=1).mean(axis=1)
+    return {reference: pd.DataFrame(rows).T for reference, rows in tables.items()}
+
+
+def _record_skipped(out_dir: Path, attempted: Sequence[str], reasons: dict[str, str]) -> None:
+    """Update ``skipped.csv``: drop the datasets that ran this time, add the ones that did not."""
+    path = out_dir / "skipped.csv"
+    previous = pd.read_csv(path, index_col=0)["reason"].to_dict() if path.exists() else {}
+    kept = {name: why for name, why in previous.items() if name not in attempted}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pd.Series({**kept, **reasons}, name="reason", dtype=object).rename_axis("dataset").to_csv(path)
+
+
+def run(
+    datasets: Sequence[str],
+    seeds: Sequence[int],
+    out_dir: Path,
+    fast: bool = False,
+    max_instances: int | None = None,
+    n_jobs: int = 1,
+) -> dict[str, CorrelationStudy]:
+    """Run every dataset and seed, then summarise every finished dataset of the folder.
+
+    A dataset the protocol cannot support (a class with fewer series than folds, missing values),
+    that is larger than ``max_instances``, or that fails (out of memory, a numerical error) is
+    recorded in ``skipped.csv`` with the reason and the run goes on with the next one: one dataset
+    must not lose the days of the others.
+    """
+    reasons: dict[str, str] = {}
+    for name in datasets:
+        try:
+            dataset = load_ucr(name)
+            check_dataset(dataset)
+            if max_instances is not None and dataset.n_instances > max_instances:
+                raise ValueError(f"{dataset.n_instances} series, more than {max_instances}")
+            for seed in seeds:
+                logger.info("running %s, seed %d", name, seed)
+                run_dataset(dataset, seed, out_dir, fast, share_across_seeds=True, n_jobs=n_jobs)
+        except Exception as error:  # noqa: BLE001 - see the docstring
+            logger.warning("skipping %s: %s", name, error)
+            reasons[name] = f"{type(error).__name__}: {error}"
+    _record_skipped(out_dir, datasets, reasons)
 
     studies = {}
-    for reference, by_dataset in per_seed.items():
-        table = pd.DataFrame(
-            {name: pd.concat(rows, axis=1).mean(axis=1) for name, rows in by_dataset.items()}
-        ).T
+    for reference, table in collect(out_dir, seeds).items():
         table.to_csv(out_dir / f"correlation_{reference}.csv")
         studies[reference] = CorrelationStudy(table)
     return studies
@@ -214,14 +323,25 @@ def run(
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--datasets", nargs="+", default=list(DEFAULT_DATASETS))
+    add_dataset_arguments(parser)
+    parser.add_argument(
+        "--max-instances", type=int, default=None, help="skip datasets with more series than this"
+    )
     parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
-    parser.add_argument("--out", type=Path, default=Path("artifacts"))
+    parser.add_argument("--out", type=Path, default=ROOT)
     parser.add_argument("--fast", action="store_true", help="three-member pool, for smoke runs")
+    parser.add_argument(
+        "--jobs", type=int, default=1, help="cores for the pool members (-1: all); same results"
+    )
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    for reference, study in run(args.datasets, args.seeds, args.out, args.fast).items():
+    datasets = selected_datasets(args)
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    for reference, study in run(
+        datasets, args.seeds, out, args.fast, args.max_instances, args.jobs
+    ).items():
         print(f"\n=== reference: {reference} ===")
         print(study.summary().round(3).to_string())
 
