@@ -116,8 +116,10 @@ def run_dataset(
     predictions = stored_predictions(run)
     clean = reference_hardness(y, predictions)["probability"]
     results: dict[tuple[str, float], pd.Series] = {}
+    realized = []
     for rate in rates:
         noisy, flipped = flip_labels(y, rate, np.random.default_rng([seed, int(rate * 1000)]))
+        realized.append((rate, float(flipped.mean())))
         path = folder / f"rate={rate}.csv"
         if path.exists():
             computed = pd.read_csv(path)
@@ -127,7 +129,18 @@ def run_dataset(
         scores = pd.concat([computed, pool_baselines(predictions, noisy)], axis=1)
         for metric, values in detection_scores(scores, flipped, clean).items():
             results[metric, rate] = values
+    pd.DataFrame(realized, columns=["requested", "realized"]).to_csv(
+        folder / "realized.csv", index=False
+    )
     return results
+
+
+def realized_rates(artifacts: Path) -> pd.DataFrame:
+    """Share of labels actually flipped per requested rate: it falls short when a class has too few series."""
+    frames = [pd.read_csv(p) for p in (artifacts / "label_noise").glob("seed=*/*/realized.csv")]
+    if not frames:
+        return pd.DataFrame(columns=["requested", "mean", "min"])
+    return pd.concat(frames).groupby("requested")["realized"].agg(["mean", "min"]).reset_index()
 
 
 def run(
@@ -190,6 +203,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         table.to_csv(args.out / "label_noise" / f"{metric}_rate={rate}.csv")
         print(f"\n{'=' * 8} {metric}, {rate:.0%} of the labels flipped {'=' * 8}")
         print(summarise_table(table).head(10).round(3).to_string())
+    rates = realized_rates(args.out)
+    rates.to_csv(args.out / "label_noise" / "realized_rates.csv", index=False)
+    print(f"\nrates actually flipped:\n{rates.round(4).to_string(index=False)}")
 
 
 if __name__ == "__main__":

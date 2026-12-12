@@ -26,6 +26,8 @@ The tree measures (`DS`, `DCP`, `TD_P`, `TD_U`) are also computed on temporal re
 
 Likewise `CL`/`CLD` (calibrated naive Bayes) and `F1`-`F4` (class overlap) are computed on catch22, interval, Fourier-magnitude and window features (`CL_catch22`, `F2_fourier`, ...), plus MiniRocket for `CL`/`CLD` only: with hundreds of correlated kernels nearly every feature overlaps, so `F1`-`F4` would say little there. Like their flat versions they are in-sample.
 
+**Scope.** The study is transductive: it asks how hard each series is inside a dataset that is already known, not how hard a future series will be. So MiniRocket, the standardisation and the neighbourhoods are fitted without labels on every series that is then scored, and the in-sample measures above are fitted on them too. `study.analysis.in_sample` repeats the comparison without those measures. The pool is also not eight independent voices: HC2 contains shapelet, interval, convolution and dictionary modules, so the pool ablation (`study.analysis.ablation pool`) is the way to read the reference.
+
 All scores grow with hardness. Comparisons of an instance with the rest of the dataset are leave-one-out; the model-dependent measures (`ORS`, `IOS_AE`) are cross-fitted.
 
 ## Layout

@@ -8,7 +8,11 @@ random and against the pool's hardness, taken from a three-member pool run on th
 (the full pool of the main experiment has seen the test labels in its folds, which would leak).
 
 The measures are, by default, the best proposed and the strongest classical one of the main
-experiment (see :mod:`study.analysis.focus`); ``--measures`` names others. With ``--noise`` the training labels are first flipped at those rates (the test labels never are):
+experiment (see :mod:`study.analysis.focus`), chosen for each dataset on the *other* datasets only:
+the main experiment's correlations use the test labels too, so a choice that included the dataset
+itself would let them shape which methods are compared. They appear as ``proposed`` and ``classic``;
+the measure behind each is kept in the ``measure`` column. ``--measures`` names others, fixed for
+every dataset (and then not independent of the test labels). With ``--noise`` the training labels are first flipped at those rates (the test labels never are):
 pruning is expected to pay on noisy labels and to cost a little on clean ones, and both are reported.
 A classifier never loses a class: a series is kept when removing it would leave its class with fewer than ``MIN_PER_CLASS``.
 
@@ -19,6 +23,7 @@ whether hardness computed on training predicts the errors on test cannot be aske
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from itertools import product
@@ -50,6 +55,8 @@ MIN_PER_CLASS = 2
 BASELINE = "none"
 RANDOM = "random"
 POOL = "pool"
+PROPOSED = "proposed"
+CLASSIC = "classic"
 
 Classifiers = Mapping[str, Callable[[int], BaseEstimator]]
 
@@ -166,20 +173,35 @@ def run_dataset(
     test: tuple[np.ndarray, np.ndarray],
     folder: Path,
     seed: int,
-    measures: Sequence[str],
+    measures: Mapping[str, str] | Sequence[str],
     classifiers: Classifiers,
     noise: float = 0.0,
 ) -> pd.DataFrame:
+    """``measures`` is a list of measure names, or a mapping from the label shown to the measure used."""
+    labels = dict(measures) if isinstance(measures, Mapping) else {m: m for m in measures}
     path = folder / f"seed={seed}" / f"{name}_noise={noise}.csv"
-    if path.exists():
+    signature = path.with_suffix(".json")
+    wanted = {"measures": labels, "classifiers": sorted(classifiers), "fractions": list(FRACTIONS)}
+    if path.exists() and signature.exists() and json.loads(signature.read_text()) == wanted:
         return pd.read_csv(path)
     X, y = train
     if noise:
         y = flip_labels(y, noise, np.random.default_rng([seed, int(noise * 1000), 7]))[0]
-    result = prune_and_score((X, y), test, selectors(X, y, seed, measures), classifiers, seed)
+    scores = selectors(X, y, seed, list(labels.values()))
+    by_measure = {v: k for k, v in labels.items()}
+    scores = {by_measure.get(n, n): s for n, s in scores.items()}
+    result = prune_and_score((X, y), test, scores, classifiers, seed)
+    result["measure"] = result["selector"].map(labels)
     path.parent.mkdir(parents=True, exist_ok=True)
     result.to_csv(path, index=False)
+    signature.write_text(json.dumps(wanted, sort_keys=True))
     return result
+
+
+def leave_one_out_measures(table: pd.DataFrame, dataset: str) -> dict[str, str]:
+    """The best proposed and the strongest classical measure on every dataset but ``dataset``."""
+    others = table.drop(index=dataset, errors="ignore")
+    return {PROPOSED: best_proposed(others), CLASSIC: strongest_classic(others)}
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -198,12 +220,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     configure_logging()
 
-    measures = args.measures
-    if measures is None:
-        table = correlation_tables(args.out)[PRIMARY]
-        measures = [best_proposed(table), strongest_classic(table)]
+    table = None if args.measures else correlation_tables(args.out)[PRIMARY]
+    chosen = ", ".join(args.measures or [PROPOSED, CLASSIC])
     print(
-        f"selectors: {', '.join(measures)}, {POOL} (three-member pool on the training set), {RANDOM}"
+        f"selectors: {chosen}, {POOL} (three-member pool on the training set), {RANDOM}"
+        + ("" if args.measures else "; proposed and classic are chosen without the dataset")
     )
     folder = args.out / "utility"
     classifiers = default_classifiers()
@@ -218,6 +239,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             print(f"left out: {name} ({len(train[1])} training series)")
             progress.skip(f"{name} left out", len(args.seeds) * len(args.noise))
             continue
+        measures = args.measures or leave_one_out_measures(table, name)
         for seed, noise in product(args.seeds, args.noise):
             logger.info("utility: %s, seed %d, noise %s", name, seed, noise)
             result = run_dataset(name, train, test, folder, seed, measures, classifiers, noise)

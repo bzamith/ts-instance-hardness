@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from study.analysis.embedding import cross_validated_auc, embed, hard_labels
+from study.analysis.embedding import cross_validated_auc, embed, hard_labels, ranks_against
 
 
 def test_hard_labels_are_the_top_quartile_and_none_when_a_side_is_too_small():
@@ -32,4 +32,10 @@ def test_pls_axes_are_fitted_inside_the_folds_so_noise_scores_at_chance():
     features = rng.normal(size=(120, 40))
     reference = rng.uniform(size=120)
     hard = reference >= np.quantile(reference, 0.75)
-    assert abs(cross_validated_auc(features, hard, reference) - 0.5) < 0.15
+    assert abs(cross_validated_auc(features, hard, reference, projection="pls") - 0.5) < 0.15
+
+
+def test_a_held_out_series_is_ranked_against_the_training_ones():
+    train = np.array([[1.0], [2.0], [3.0], [4.0]])
+    ranks = ranks_against(train, np.array([[0.0], [2.5], [2.0], [9.0]]))[:, 0]
+    assert list(ranks) == [0.0, 0.5, 0.375, 1.0]

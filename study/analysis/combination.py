@@ -58,6 +58,8 @@ class Runs:
     def __init__(self, artifacts: Path, datasets: Sequence[str], seeds: Sequence[int]):
         self.seeds = list(seeds)
         raw = {(n, s): (m, r) for n, s, m, r in iter_runs(artifacts, datasets, seeds)}
+        if not raw:
+            raise ValueError("no finished run to combine")
         complete = set.intersection(*(set(m.columns[m.notna().all()]) for m, _ in raw.values()))
         self.measures = [c for c in next(iter(raw.values()))[0] if c in complete]
         self.datasets = list(datasets)
@@ -77,8 +79,7 @@ class Runs:
         return float(np.nanmean(rho))
 
     def training(self, others: Sequence[str], kind: str) -> list[tuple[np.ndarray, np.ndarray]]:
-        first = self.seeds[0]
-        return [(self.R[d, first], self.ref[(d, first), kind]) for d in others]
+        return [(self.R[d, s], self.ref[(d, s), kind]) for d in others for s in self.seeds]
 
 
 def mean_rho(training: list[tuple[np.ndarray, np.ndarray]]) -> np.ndarray:

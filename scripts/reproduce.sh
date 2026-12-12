@@ -30,6 +30,7 @@ describe() {
 inventory     size of every dataset of the study            -> datasets.csv
 experiment    pool, references, measures, correlations      -> seed=<s>/<dataset>/, correlation_*.csv
 report        measures against the strongest classical      -> report.txt
+cost          pool, classical and new measures: seconds     -> cost.csv
 synthetic     controlled factors (separate experiment)      -> synthetic/
 localisation  planted conflicts                             -> synthetic/
 ablation      pool ablation and window components           -> ablation_*.csv
@@ -40,6 +41,7 @@ sensitivity   scales, alpha, stride, distance of windows     -> sensitivity/
 meta          gain against dataset characteristics          -> meta/
 combination   measure correlations, rank ensembles          -> combination/
 embedding     2-D hardness embedding                        -> embedding/
+in_sample     report again without in-sample measures        -> in_sample/
 label_noise   flipped labels at known positions             -> label_noise/
 utility       pruning the hardest training series           -> utility/
 paper         tables, numbers, figures and main.pdf         -> paper/
@@ -61,8 +63,8 @@ duration() {  # 135 -> 2m 15s
   else printf '%ds' "$s"; fi
 }
 
-ORDER=(inventory experiment report synthetic localisation ablation timing rank_metrics statistics
-       sensitivity meta combination embedding label_noise utility paper)
+ORDER=(inventory experiment report cost synthetic localisation ablation timing rank_metrics statistics
+       sensitivity meta combination embedding in_sample label_noise utility paper)
 stage_info() { describe | awk -v s="$1" '$1 == s { sub(/^[^ ]+ +/, ""); sub(/ +->.*/, ""); print }'; }
 
 REQUESTED=("$@")
@@ -97,6 +99,10 @@ stage_experiment() {
 
 stage_report() {
   py study.analysis.report "$ARTIFACTS" | tee "$ARTIFACTS/report.txt"
+}
+
+stage_cost() {
+  py study.analysis.cost "$ARTIFACTS" --seeds $SEEDS
 }
 
 stage_synthetic() {
@@ -134,6 +140,7 @@ stage_sensitivity()  { stage_analysis sensitivity; }
 stage_meta()         { stage_analysis meta; }
 stage_combination()  { stage_analysis combination; }
 stage_embedding()    { stage_analysis embedding; }
+stage_in_sample()    { stage_analysis in_sample; }
 
 stage_label_noise() {
   py study.validation.label_noise --seeds $SEEDS --out "$ARTIFACTS"

@@ -105,3 +105,19 @@ def test_datasets_run_from_the_cheapest_to_the_most_expensive(tmp_path, toy, mon
     ).to_csv(inventory)
     experiment.run(["a", "b"], [0], tmp_path, fast=True)
     assert seen == ["b", "a"]
+
+
+def test_collect_only_rebuilds_the_correlation_tables_from_disk(tmp_path, toy, monkeypatch):
+    monkeypatch.setattr(experiment, "default_measures", lambda seed: [DistanceDisagreement()])
+    monkeypatch.setattr(experiment, "load_ucr", lambda name: toy)
+    experiment.run(["toy"], [0], tmp_path, fast=True)
+    table = tmp_path / "correlation_probability.csv"
+    expected = table.read_text()
+    table.unlink()
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("collect-only must not run the protocol")
+
+    monkeypatch.setattr(experiment, "run", forbidden)
+    experiment.main(["--collect-only", "--seeds", "0", "--out", str(tmp_path)])
+    assert table.read_text() == expected

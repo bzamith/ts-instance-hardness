@@ -5,7 +5,8 @@ its measures, projected to the plane, and the question is whether hardness has a
 projections of the within-dataset ranks of the measures: PCA, which does not look at hardness, and
 PLS, whose two axes are chosen to follow it. Hard means the top quartile of the reference. The
 separation is the cross-validated AUC of a logistic regression on the two coordinates, set between
-two bounds: the best single measure and a logistic regression on all of them.
+two bounds: the best single measure (picked on the same series, so an optimistic bound) and a
+logistic regression on all of them. Ranks, PCA and PLS are fitted inside each training fold.
 
 The coordinates of every dataset are kept for plotting.
 """
@@ -44,29 +45,56 @@ def hard_labels(reference: np.ndarray) -> np.ndarray | None:
     return hard
 
 
-def cross_validated_auc(
-    features: np.ndarray, hard: np.ndarray, reference: np.ndarray | None = None
-) -> float:
-    """AUC of a logistic regression on ``features`` (or on their two PLS axes, when ``reference`` is given).
+def ranks_against(reference_values: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """``values`` ranked against ``reference_values``, column by column, on [0, 1]; ties share their mean rank.
 
-    The PLS axes are fitted on the training folds only: they are chosen by looking at hardness, so
-    fitting them on all the series would leak the answer into the score.
+    With the same array for both it is :func:`unit_ranks` up to scale. With a held-out fold as
+    ``values`` it ranks the new series against the training ones, so the fold does not shape its own scale.
+    """
+    out = np.empty(values.shape)
+    for j in range(values.shape[1]):
+        sorted_ref = np.sort(reference_values[:, j])
+        low = np.searchsorted(sorted_ref, values[:, j], side="left")
+        high = np.searchsorted(sorted_ref, values[:, j], side="right")
+        out[:, j] = (low + high) / 2 / len(sorted_ref)
+    return out
+
+
+def cross_validated_auc(
+    measures: np.ndarray,
+    hard: np.ndarray,
+    reference: np.ndarray | None = None,
+    projection: str | None = None,
+) -> float:
+    """AUC of a logistic regression on the ranks of ``measures`` (raw values), or on their projection.
+
+    Everything learned from the data is learned on the training folds only: the ranks (a held-out
+    series is ranked against the training ones), the PCA axes (``projection="pca"``) and the PLS axes
+    (``projection="pls"``, which also look at ``reference`` and so would leak the answer).
     """
     scores = np.empty(len(hard))
-    for train, test in StratifiedKFold(FOLDS, shuffle=True, random_state=0).split(features, hard):
-        fit, apply = features[train], features
-        if reference is not None:
+    for train, test in StratifiedKFold(FOLDS, shuffle=True, random_state=0).split(measures, hard):
+        fit = ranks_against(measures[train], measures[train])
+        apply = ranks_against(measures[train], measures[test])
+        if projection == "pca":
+            pca = PCA(2).fit(fit)
+            fit, apply = pca.transform(fit), pca.transform(apply)
+        elif projection == "pls":
             pls = PLSRegression(2).fit(fit, reference[train])
-            fit, apply = pls.transform(fit), pls.transform(features)
+            fit, apply = pls.transform(fit), pls.transform(apply)
         model = LogisticRegression(max_iter=1000).fit(fit, hard[train])
-        scores[test] = model.predict_proba(apply[test])[:, 1]
+        scores[test] = model.predict_proba(apply)[:, 1]
     return float(roc_auc_score(hard, scores))
 
 
 def embed(measures: pd.DataFrame, reference: np.ndarray) -> tuple[pd.DataFrame, dict[str, float]]:
-    """Coordinates of every series and the AUC of each projection, for one dataset and reference."""
+    """Coordinates of every series and the AUC of each projection, for one dataset and reference.
+
+    The coordinates use all the series and are for plotting; the AUCs refit every step per fold.
+    """
     hard = hard_labels(reference)
-    ranks = unit_ranks(measures.to_numpy(float))
+    values = measures.to_numpy(float)
+    ranks = unit_ranks(values)
     pca = PCA(2).fit_transform(ranks)
     pls = PLSRegression(2).fit(ranks, reference).transform(ranks)
     coordinates = pd.DataFrame(
@@ -78,10 +106,10 @@ def embed(measures: pd.DataFrame, reference: np.ndarray) -> tuple[pd.DataFrame, 
         )
     single = [roc_auc_score(hard, ranks[:, j]) for j in range(ranks.shape[1])]
     return coordinates, {
-        "auc_pca": cross_validated_auc(pca, hard),
-        "auc_pls": cross_validated_auc(ranks, hard, reference),
+        "auc_pca": cross_validated_auc(values, hard, projection="pca"),
+        "auc_pls": cross_validated_auc(values, hard, reference, projection="pls"),
         "auc_best_single": float(max(single)),
-        "auc_all": cross_validated_auc(ranks, hard),
+        "auc_all": cross_validated_auc(values, hard),
     }
 
 

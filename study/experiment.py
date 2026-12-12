@@ -264,8 +264,9 @@ def collect(out_dir: Path, seeds: Sequence[int]) -> dict[str, pd.DataFrame]:
         per_seed: dict[str, list[pd.Series]] = {}
         for seed in seeds:
             folder = out_dir / f"seed={seed}" / name
-            measures, references = pd.read_csv(folder / "measures.csv"), pd.read_csv(
-                folder / "references.csv"
+            measures, references = (
+                pd.read_csv(folder / "measures.csv"),
+                pd.read_csv(folder / "references.csv"),
             )
             for reference in references:
                 per_seed.setdefault(reference, []).append(
@@ -319,7 +320,11 @@ def run(
             reasons[name] = f"{type(error).__name__}: {error}"
             progress.skip(f"{name} skipped", len(seeds) - finished)
     _record_skipped(out_dir, datasets, reasons)
+    return write_correlations(out_dir, seeds)
 
+
+def write_correlations(out_dir: Path, seeds: Sequence[int]) -> dict[str, CorrelationStudy]:
+    """Write ``correlation_<reference>.csv`` from every finished dataset of the folder."""
     studies = {}
     for reference, table in collect(out_dir, seeds).items():
         table.to_csv(out_dir / f"correlation_{reference}.csv")
@@ -339,15 +344,22 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--jobs", type=int, default=1, help="cores for the pool members (-1: all); same results"
     )
+    parser.add_argument(
+        "--collect-only",
+        action="store_true",
+        help="run nothing: rebuild correlation_*.csv from the datasets already on disk",
+    )
     args = parser.parse_args(argv)
 
     configure_logging()
     datasets = selected_datasets(args)
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
-    for reference, study in run(
-        datasets, args.seeds, out, args.fast, args.max_instances, args.jobs
-    ).items():
+    if args.collect_only:
+        studies = write_correlations(out, args.seeds)
+    else:
+        studies = run(datasets, args.seeds, out, args.fast, args.max_instances, args.jobs)
+    for reference, study in studies.items():
         print(f"\n=== reference: {reference} ===")
         print(study.summary().round(3).to_string())
 
