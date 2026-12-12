@@ -53,11 +53,11 @@ def _members(raw: list[PoolMember], calibrate: bool) -> list[PoolMember]:
 
 def _hive_cote(random_state: int, n_jobs: int) -> HIVECOTEV2:
     return HIVECOTEV2(
-        stc_params={"n_shapelet_samples": 2000, "max_shapelets": 20, "batch_size": 200},
-        drcif_params={"n_estimators": 50},
+        stc_params={"n_shapelet_samples": 1000, "max_shapelets": 20, "batch_size": 200},
+        drcif_params={"n_estimators": 30},
         arsenal_params={"n_kernels": 100, "n_estimators": 5},
         tde_params={
-            "n_parameter_samples": 50,
+            "n_parameter_samples": 30,
             "max_ensemble_size": 10,
             "randomly_selected_params": 10,
         },
@@ -73,7 +73,7 @@ def default_pool(
 
     The reference ``probability`` is only worth more than ``error`` if the members say how sure they
     are. kNN is distance-weighted, ROCKET and RDST end in a logistic regression, TSF and Catch22 are
-    forests, BOSS reports the vote of its ensemble (graded, but coarse), the FCN is a softmax network
+    forests, BOSS (at most 100 members, windows up to half the series) reports the vote of its ensemble (graded, but coarse), the FCN is a softmax network
     and HIVE-COTE 2 combines its modules' probabilities. HIVE-COTE 2 runs with far fewer shapelets,
     trees, kernels and parameter samples than its defaults: it trains ``cv * 4`` times per dataset.
 
@@ -106,7 +106,15 @@ def default_pool(
                     estimator=_probabilistic_head(), random_state=random_state, n_jobs=n_jobs
                 ),
             ),
-            ("boss", BOSSEnsemble(random_state=random_state, n_jobs=n_jobs)),
+            (
+                "boss",
+                BOSSEnsemble(
+                    max_ensemble_size=100,
+                    max_win_len_prop=0.5,
+                    random_state=random_state,
+                    n_jobs=n_jobs,
+                ),
+            ),
             ("fcn", FCNClassifier(random_state=random_state)),
             ("hc2", _hive_cote(random_state, n_jobs)),
         ],

@@ -4,8 +4,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .ipynb_checkpoints/
-data/
+/data/
 artifacts/
+.DS_Store
 
 # LaTeX build files of paper/
 paper/*.aux

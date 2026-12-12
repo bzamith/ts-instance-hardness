@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from .data import (
     completed,
     load_ucr,
     selected_datasets,
+    smallest_first,
 )
 from .evaluation import CorrelationStudy, spearman_against_reference
 from .layout import ROOT
@@ -284,6 +286,24 @@ def _record_skipped(out_dir: Path, attempted: Sequence[str], reasons: dict[str, 
     pd.Series({**kept, **reasons}, name="reason", dtype=object).rename_axis("dataset").to_csv(path)
 
 
+def _progress(done: int, total: int, started: float, name: str, seed: int | None) -> str:
+    """One line of progress over the (dataset, seed) pairs: a bar, the count, time and ETA."""
+    width = 30
+    filled = width * done // total if total else width
+    elapsed = time.monotonic() - started
+    eta = f", ETA {_clock(elapsed / done * (total - done))}" if done else ""
+    where = f"{name}" + (f" seed {seed}" if seed is not None else " skipped")
+    return (
+        f"[{'█' * filled}{'░' * (width - filled)}] {done}/{total} "
+        f"({100 * done // max(total, 1)}%) {_clock(elapsed)} elapsed{eta} · {where}"
+    )
+
+
+def _clock(seconds: float) -> str:
+    seconds = int(seconds)
+    return f"{seconds // 3600}h{seconds % 3600 // 60:02d}m{seconds % 60:02d}s"
+
+
 def run(
     datasets: Sequence[str],
     seeds: Sequence[int],
@@ -300,7 +320,9 @@ def run(
     must not lose the days of the others.
     """
     reasons: dict[str, str] = {}
-    for name in datasets:
+    total, done, started = len(datasets) * len(seeds), 0, time.monotonic()
+    for name in smallest_first(datasets, out_dir / "datasets.csv"):
+        finished = 0
         try:
             dataset = load_ucr(name)
             check_dataset(dataset)
@@ -309,9 +331,13 @@ def run(
             for seed in seeds:
                 logger.info("running %s, seed %d", name, seed)
                 run_dataset(dataset, seed, out_dir, fast, share_across_seeds=True, n_jobs=n_jobs)
+                finished += 1
+                logger.info(_progress(done + finished, total, started, name, seed))
         except Exception as error:  # noqa: BLE001 - see the docstring
             logger.warning("skipping %s: %s", name, error)
             reasons[name] = f"{type(error).__name__}: {error}"
+            logger.info(_progress(done + len(seeds), total, started, name, None))
+        done += len(seeds)
     _record_skipped(out_dir, datasets, reasons)
 
     studies = {}
