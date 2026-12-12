@@ -3,7 +3,7 @@ r"""Consensus of several geometries.
 DDS measured how much distances *disagree* about the nearest unlike neighbour, and tracked the pool
 poorly. The consensus asks something else: how hard the series is on average over several metrics
 that each see a different invariance: lock-step Euclidean, elastic DTW, its derivative version
-(shape rather than level), the shape-based distance (shift) and the edit-style MSM and ERP. A series
+(shape rather than level), the shape-based distance (shift) and the edit-style MSM. A series
 that is hard under every geometry is hard; one that is hard under a single geometry is only
 mismatched with it.
 
@@ -20,11 +20,11 @@ from typing import Literal
 
 import numpy as np
 
-from ....distances import DistanceCache, Metric
+from ....distances import METRICS, DistanceCache, Metric
 from ...base import BaseTSMeasure
 from ...classic import neighbors
 
-CONSENSUS_METRICS: tuple[Metric, ...] = ("euclidean", "dtw", "ddtw", "sbd", "msm", "erp")
+CONSENSUS_METRICS: tuple[Metric, ...] = METRICS
 LOCAL_MEASURES = ("kdn", "lsc", "n2")
 
 

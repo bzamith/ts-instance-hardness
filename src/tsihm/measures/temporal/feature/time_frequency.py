@@ -6,10 +6,10 @@ the mean spectrogram of a reference class:
 .. math::
     TFO(x) = 1 - \cos\big(S_x(t, f), \bar{S}_{target}(t, f)\big)
 
-With ``against="own"`` the reference is the instance's own class (leave-one-out) and TFO is its
-spectral atypicality. With ``against="other"`` the reference is the mean spectrogram of all
-the other classes and the score is the cosine similarity itself, the spectral overlap with the
-opposing classes: the higher, the more the series sounds like someone else.
+``against`` picks the reference. With ``"own"`` (default) it is the instance's own class
+(leave-one-out) and TFO is its spectral atypicality. With ``"other"`` it is the mean spectrogram
+of all the other classes and the score is the cosine similarity itself, the spectral overlap with
+the opposing classes: the higher, the more the series sounds like someone else.
 """
 
 from __future__ import annotations

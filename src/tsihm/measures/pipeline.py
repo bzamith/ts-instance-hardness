@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from ..distances import DistanceCache, Metric
+from ..distances import METRICS, DistanceCache, Metric
 from .base import BaseTSMeasure
 from .classic import classic_measures
 from .temporal import (
@@ -19,7 +19,6 @@ from .temporal import (
     DistanceDisagreement,
     FeatureSpaceHardness,
     GraphDiffusion,
-    HybridN2,
     IntraclassElasticity,
     LatentOutlierScore,
     LinearSimplificationFragility,
@@ -32,7 +31,6 @@ from .temporal import (
     PerturbationSensitivity,
     PrototypeMargin,
     RidgeLeaveOneOut,
-    RocketSpaceKDN,
     SaliencyEntropy,
     SaxVocabularyHardness,
     ShapeletConflict,
@@ -70,21 +68,28 @@ def ts_ihm_measures(random_state: int = 0) -> list[BaseTSMeasure]:
     ]
 
 
-#: Distances, besides DTW, that the multi-scale window measures are also computed with.
-WINDOW_DISTANCES: tuple[Metric, ...] = ("msm", "erp", "sbd")
+def distance_variants(distances: Sequence[Metric] = METRICS) -> list[BaseTSMeasure]:
+    """The measures that read a distance, under each distance but DTW, which the base lists use.
 
-
-def window_distance_variants() -> list[BaseTSMeasure]:
-    """mTKDN, mTLSC and mTN2 with each of :data:`WINDOW_DISTANCES` inside the windows."""
-    return [
-        measure(distance=distance)
-        for distance in WINDOW_DISTANCES
-        for measure in (
-            MultiScaleTemporalKDN,
-            MultiScaleTemporalLSC,
-            lambda distance: MultiScaleTemporalLSC(local_measure="n2", distance=distance),
-        )
-    ]
+    Measures that are tied to one distance (intraclass elasticity, DBA, the shift-invariant ones)
+    or that already combine several (DDS, the consensus ones) are not repeated here.
+    """
+    variants: list[BaseTSMeasure] = []
+    for distance in distances:
+        if distance == "dtw":
+            continue
+        variants += [
+            TemporalKDN(distance=distance),
+            BadHubness(metric=distance),
+            WeightedNeighborhoodEntropy(metric=distance, target="entropy"),
+            WeightedNeighborhoodEntropy(metric=distance, target="own_class"),
+            GraphDiffusion(metric=distance),
+            PrototypeMargin("medoid", metric=distance),
+            MultiScaleTemporalKDN(distance=distance),
+            MultiScaleTemporalLSC(distance=distance),
+            MultiScaleTemporalLSC(local_measure="n2", distance=distance),
+        ]
+    return variants
 
 
 def proposed_measures(random_state: int = 0) -> list[BaseTSMeasure]:
@@ -96,11 +101,8 @@ def proposed_measures(random_state: int = 0) -> list[BaseTSMeasure]:
         MultiScaleTemporalKDN(),
         MultiScaleTemporalLSC(),
         MultiScaleTemporalLSC(local_measure="n2"),
-        *window_distance_variants(),
         WeightedNeighborhoodEntropy(target="entropy"),
         WeightedNeighborhoodEntropy(target="own_class"),
-        RocketSpaceKDN(),
-        HybridN2(),
         PerturbationSensitivity(random_state=random_state),
         *tree_space_measures(random_state=random_state),
         *temporal_tree_measures(random_state=random_state),
@@ -125,11 +127,17 @@ def proposed_measures(random_state: int = 0) -> list[BaseTSMeasure]:
 def default_measures(
     random_state: int = 0,
     classic: bool = True,
-    distances: Sequence[Metric] = ("euclidean", "dtw"),
+    distances: Sequence[Metric] = METRICS,
 ) -> list[BaseTSMeasure]:
-    """Classical measures (neighbourhood ones under each of ``distances``), the TS-IHM ten and the proposals."""
+    """Classical measures, the TS-IHM ten and the proposals; every one that reads a distance runs
+    under each of ``distances``."""
     base = classic_measures(distances, random_state=random_state) if classic else []
-    return base + ts_ihm_measures(random_state) + proposed_measures(random_state)
+    return (
+        base
+        + ts_ihm_measures(random_state)
+        + proposed_measures(random_state)
+        + distance_variants(distances)
+    )
 
 
 @dataclass

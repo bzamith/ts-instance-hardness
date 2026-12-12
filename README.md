@@ -20,7 +20,7 @@ Two families of measures are compared:
 | Transformed | `IOS_AE` | class autoencoder reconstruction error | atypicality in a latent space |
 | Transformed | `LOF_MP` | LOF of the matrix profile | unusual pattern of discords |
 
-Six more measures were added to track the pool's errors more closely (`proposed_measures()`): `mTKDN` (TKDN over several window sizes), `wDNE` and `wDNE_own` (distance-weighted neighbourhood entropy, and the same weights applied to the instance's own class), `kDN_ROCKET` and `Hybrid_N2` (neighbourhoods in the MiniRocket space), and `PSI` (stability of an anchor classifier under jitter and time warping).
+Six more measures were added to track the pool's errors more closely (`proposed_measures()`): `mTKDN` (TKDN over several window sizes), `wDNE` and `wDNE_own` (distance-weighted neighbourhood entropy, and the same weights applied to the instance's own class), `kDN_ROCKET` and `Hybrid_N2` (neighbourhoods in the MiniRocket space), and `PSI` (stability of an anchor classifier under jitter and time warping). `wDNE` does not read the label of the instance, so a series surrounded only by another class scores 0, which is why `wDNE_own` (`1 - P(y(x) | x)`) is reported next to it. `PSI` measures instability, not error: a stably misclassified series has low PSI.
 
 The tree measures (`DS`, `DCP`, `TD_P`, `TD_U`) are also computed on temporal representations instead of the raw points: `DS_shapelet`, `TD_P_interval`, `DCP_catch22`, `DS_minirocket`, and so on. These are CART trees on shapelet distances, TSF-style interval features, catch22 or MiniRocket, since no library ships a single shapelet tree.
 
@@ -93,7 +93,7 @@ The datasets are fixed in `tsihm.data.DATASETS`: the 85 of the benchmark of Bagn
 
 The stages of `docs/plan.md` that are not written yet (`rank_metrics`, `statistics`, `sensitivity`, `meta`, `combination`, `embedding`, `label_noise`, `utility`) are already in the script: they print that they are planned and are skipped (`STRICT=1` stops instead), and run as soon as their module exists.
 
-Datasets with missing values, a class smaller than the number of folds, `n² · length` above `MAX_COST`, or that fail (for instance out of memory) are skipped, listed in `skipped.csv` with the reason, and the run goes on with the next one. The synthetic data are a **separate experiment**: each of the 23 controlled conditions goes through the same steps as a real dataset, with its own artifacts under `artifacts/synthetic/`, and conditions are interventions, not datasets, so they never enter the tests over the real ones. The synthetic factors are noise, class overlap, phase shift, time warping, series length and number of classes, moved one at a time from a base condition. The localisation check plants a conflict in a known region of some series and asks whether the temporal profile peaks there.
+Datasets with missing values, `n² · length` above `MAX_COST`, or that fail (for instance out of memory) are skipped, listed in `skipped.csv` with the reason, and the run goes on with the next one. The synthetic data are a **separate experiment**: each of the 23 controlled conditions goes through the same steps as a real dataset, with its own artifacts under `artifacts/synthetic/`, and conditions are interventions, not datasets, so they never enter the tests over the real ones. The synthetic factors are noise, class overlap, phase shift, time warping, series length and number of classes, moved one at a time from a base condition. The localisation check plants a conflict in a known region of some series and asks whether the temporal profile peaks there.
 
 ## Running
 
@@ -122,16 +122,9 @@ from tsihm.measures import HardnessEvaluator, default_measures
 table = HardnessEvaluator(default_measures(random_state=0)).compute(X, y)  # X: (n, T), y: ints
 ```
 
-## Deviations from the specification
+## Data
 
-Four formulas of the specification were adapted so that they measure what their description says. They are documented in each module's docstring.
-
-- **DDS.** `I(y(NUN_d(x)) != y(x))` is identically 1, since a nearest unlike neighbour is of another class by definition. The score is built from the *identity* of the NUN across metrics: `(|D| - max_j m_j) / (|D| - 1)`.
-- **SMC.** `d_opp / (d_same + d_opp)` decreases with hardness; the complement `d_same / (d_same + d_opp)` is scored so every measure has the same direction.
-- **TFO.** The formula compares with the class mean, the description with the opposing classes. `against="own"` (default) follows the formula; `against="other"` scores the overlap with the opposing classes.
-
-- **wDNE.** The entropy of the neighbour classes does not read the label of the instance, so a series surrounded only by another class scores 0. `wDNE_own` (`1 - P(y(x) | x)`) is reported next to it.
-- **PSI.** It measures instability, not error: a stably misclassified series has low PSI.
+The data differ from the benchmark's: when train and test are merged (`load_ucr`), the classes with fewer than 5 series (the number of cross-validation folds) are removed together with their series, and a warning names them. The pool, the references and every measure see the same smaller dataset. Phoneme (39 classes) loses its three smallest, with 2, 3 and 4 series. This changes the data, and the paper has to state it. A dataset left with fewer than two classes is skipped.
 
 ## Development
 

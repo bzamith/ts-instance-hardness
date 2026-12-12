@@ -28,7 +28,7 @@ import numpy as np
 from aeon.clustering.averaging import elastic_barycenter_average
 from sklearn.model_selection import StratifiedKFold
 
-from ....distances import DistanceCache, pairwise
+from ....distances import DistanceCache, Metric, pairwise, suffixed
 from ...base import BaseTSMeasure
 
 DBA_ITERATIONS = 10
@@ -74,18 +74,22 @@ class PrototypeMargin(BaseTSMeasure):
         prototype: Literal["medoid", "dba"] = "medoid",
         n_splits: int = 5,
         random_state: int = 0,
+        metric: Metric = "dtw",
     ):
         if prototype not in ("medoid", "dba"):
             raise ValueError(f"prototype must be 'medoid' or 'dba', got {prototype!r}")
         self.prototype = prototype
         self.n_splits = n_splits
         self.random_state = random_state
-        self.name = "Proto_medoid" if prototype == "medoid" else "Proto_DBA"
+        if prototype == "dba" and metric != "dtw":
+            raise ValueError("the DBA barycentre is defined for DTW only")
+        self.metric = metric
+        self.name = suffixed("Proto_medoid", metric) if prototype == "medoid" else "Proto_DBA"
 
     def score(self, X, y, cache: DistanceCache | None = None) -> np.ndarray:
         if self.prototype == "medoid":
             cache = cache if cache is not None else DistanceCache(X)
-            return medoid_margin(cache.matrix("dtw"), y)
+            return medoid_margin(cache.matrix(self.metric), y)
 
         classes = np.unique(y)
         scores = np.full(len(y), NEUTRAL)

@@ -5,9 +5,7 @@ another class is closest. For each metric the nearest unlike neighbour (NUN) is 
 measures how much their identities diverge: 0 when every metric picks the same NUN, 1 when
 they all pick different ones.
 
-Note that :math:`\mathbb{I}(y(NUN_d(x)) \neq y(x))` is identically 1 (a NUN is, by definition,
-of another class), so the score is built from the *identity* of the NUN, as the concept of the
-measure describes:
+The score is built from the *identity* of the NUN under each metric:
 
 .. math::
     DDS(x) = \frac{|\mathcal{D}| - \max_j m_j}{|\mathcal{D}| - 1}

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ....distances import DistanceCache, Metric
+from ....distances import DistanceCache, Metric, suffixed
 from ...base import BaseTSMeasure
 
 
@@ -47,6 +47,7 @@ class BadHubness(BaseTSMeasure):
     def __init__(self, k: int = 5, metric: Metric = "dtw", epsilon: float = 1e-8):
         self.k = k
         self.metric = metric
+        self.name = suffixed("IH_hub", metric)
         self.epsilon = epsilon
 
     def score(self, X, y, cache: DistanceCache | None = None) -> np.ndarray:

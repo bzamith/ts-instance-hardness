@@ -3,9 +3,7 @@ r"""Shapelet / motif conflict (SMC).
 A series is in morphological conflict when it contains subsequences that resemble
 discriminative shapelets of its own class *and* of other classes. With :math:`d_{same}` and
 :math:`d_{opp}` the distance from the series to its closest same-class and other-class shapelet,
-the spec's :math:`d_{opp} / (d_{same} + d_{opp})` equals 1 for a clear-cut series, 0.5 under
-conflict, and falls to 0 when the series looks like another class. Because every measure here
-grows with hardness, the complement is scored instead:
+the score is the share of the own class in the total distance:
 
 .. math::
     SMC(x) = \frac{\min_{s \in \mathcal{S}_{same}} d(x, s)}

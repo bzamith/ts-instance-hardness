@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ....distances import DistanceCache, Metric
+from ....distances import DistanceCache, Metric, suffixed
 from ...base import BaseTSMeasure
 
 
@@ -48,6 +48,7 @@ class GraphDiffusion(BaseTSMeasure):
         self.k = k
         self.alpha = alpha
         self.metric = metric
+        self.name = suffixed("Diffusion", metric)
 
     def score(self, X, y, cache: DistanceCache | None = None) -> np.ndarray:
         cache = cache if cache is not None else DistanceCache(X)

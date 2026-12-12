@@ -10,7 +10,7 @@ distance, :math:`w_j = \exp(-d(x, x_j) / s)`, and the class distribution of the 
 ``s`` is the median distance to the ``k``-th neighbour over the dataset, which makes the decay
 independent of the scale of the metric. Two scores are derived:
 
-* ``target="entropy"``: the normalised Shannon entropy of :math:`P(\cdot \mid x)`, as proposed. It
+* ``target="entropy"``: the normalised Shannon entropy of :math:`P(\cdot \mid x)`. It
   does not read the label of ``x``: an instance surrounded only by another class has entropy 0,
   however hard it is.
 * ``target="own_class"``: :math:`1 - P(y(x) \mid x)`, a soft kDN. It does read the label.
@@ -22,7 +22,7 @@ from typing import Literal
 
 import numpy as np
 
-from ....distances import DistanceCache, Metric
+from ....distances import DistanceCache, Metric, suffixed
 from ...base import BaseTSMeasure
 
 Target = Literal["entropy", "own_class"]
@@ -57,7 +57,7 @@ class WeightedNeighborhoodEntropy(BaseTSMeasure):
         self.k = k
         self.metric = metric
         self.target = target
-        self.name = "wDNE" if target == "entropy" else "wDNE_own"
+        self.name = suffixed("wDNE" if target == "entropy" else "wDNE_own", metric)
 
     def score(self, X, y, cache: DistanceCache | None = None) -> np.ndarray:
         cache = cache if cache is not None else DistanceCache(X)

@@ -82,10 +82,10 @@ def test_the_default_setting_is_the_measure_itself(noisy_labels, family, measure
 
 def test_distances_come_from_the_main_experiment_and_the_dtw_one_is_the_baseline():
     table = pd.DataFrame(
-        np.random.default_rng(0).uniform(size=(8, 3)), columns=["mTLSC", "mTLSC_msm", "mTLSC_erp"]
+        np.random.default_rng(0).uniform(size=(8, 3)), columns=["mTLSC", "mTLSC_msm", "mTLSC_sbd"]
     )
     columns = distance_columns(table, "lsc")
-    assert list(columns) == ["distance=dtw", "distance=msm", "distance=erp"]
+    assert list(columns) == ["distance=dtw", "distance=msm", "distance=sbd"]
     summary = summarise(columns)
     assert np.isnan(summary.loc["distance=dtw", "mean_diff"])
 

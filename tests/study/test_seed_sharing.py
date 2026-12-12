@@ -87,7 +87,15 @@ def test_dtw_inside_the_windows_is_the_measure_already_in_the_pipeline(noisy_lab
 def test_window_variants_are_named_by_their_distance_and_differ_from_dtw(noisy_labels):
     X, y, _ = noisy_labels
     names = {m.name for m in default_measures(0)}
-    assert {"mTN2", "mTLSC_msm", "mTKDN_erp", "mTN2_sbd"} <= names
+    assert {"mTN2", "mTLSC_msm", "mTKDN_ddtw", "mTN2_sbd"} <= names
     assert len(names) == len(default_measures(0))
     reference = MultiScaleTemporalLSC().score(X, y)
     assert not np.allclose(MultiScaleTemporalLSC(distance="sbd").score(X, y), reference)
+
+
+def test_every_distance_measure_runs_under_each_distance_and_erp_and_rocket_are_left_out():
+    names = {m.name for m in default_measures(0)}
+    for stem in ("kDN", "TKDN", "IH_hub", "wDNE", "wDNE_own", "Diffusion", "Proto_medoid", "mTKDN"):
+        for distance in ("euclidean", "msm", "sbd", "ddtw"):
+            assert (f"{stem}_{distance}" if stem != "kDN" else f"kDN_{distance}") in names
+    assert not [n for n in names if "erp" in n or "ROCKET" in n or n == "Hybrid_N2"]

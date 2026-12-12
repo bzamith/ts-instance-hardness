@@ -7,12 +7,15 @@ splits are merged.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 from aeon.datasets import load_classification
+
+logger = logging.getLogger(__name__)
 
 #: The datasets of the study, fixed: the 85 of the benchmark of Bagnall et al. (2017), the standard
 #: set of the field (``aeon.datasets.tsc_datasets.univariate2015``), plus Chinatown. They are all
@@ -147,10 +150,41 @@ def distance_cost(n, length):
     return n**2 * length
 
 
+def drop_rare_classes(dataset: TimeSeriesDataset, min_per_class: int = 5) -> TimeSeriesDataset:
+    """Remove the classes with fewer than ``min_per_class`` series, and re-encode the labels.
+
+    ``min_per_class`` is the number of cross-validation folds (see :func:`check_dataset`). The
+    series of the dropped classes leave the dataset altogether, so every measure and the pool see
+    the same, smaller problem. The dataset is returned unchanged when no class is rare.
+    """
+    counts = np.bincount(dataset.y, minlength=dataset.n_classes)
+    keep = counts >= min_per_class
+    if keep.all():
+        return dataset
+    logger.warning(
+        "%s: dropping classes %s (fewer than %d series)",
+        dataset.name,
+        dataset.classes[~keep].tolist(),
+        min_per_class,
+    )
+    mask = keep[dataset.y]
+    return TimeSeriesDataset(
+        dataset.name,
+        dataset.X[mask],
+        np.cumsum(keep)[dataset.y[mask]] - 1,
+        dataset.classes[keep],
+    )
+
+
 def load_ucr(
     name: str, split: Split = "all", cache_dir: str | Path | None = None
 ) -> TimeSeriesDataset:
-    """Load a UCR dataset, downloading it on first use."""
+    """Load a UCR dataset, downloading it on first use.
+
+    With ``split="all"`` (train and test merged, what the study uses) the classes with fewer series
+    than cross-validation folds are dropped (:func:`drop_rare_classes`); a single split is returned
+    as published.
+    """
     extract_path = None if cache_dir is None else str(cache_dir)
     if split == "all":
         parts = [
@@ -169,7 +203,8 @@ def load_ucr(
             )
         X = X[:, 0, :]
     classes, y = np.unique(labels, return_inverse=True)
-    return TimeSeriesDataset(name, np.asarray(X, dtype=float), y.astype(int), classes)
+    dataset = TimeSeriesDataset(name, np.asarray(X, dtype=float), y.astype(int), classes)
+    return drop_rare_classes(dataset) if split == "all" else dataset
 
 
 def check_dataset(dataset: TimeSeriesDataset, min_per_class: int = 5) -> None:

@@ -18,7 +18,7 @@ from collections.abc import Callable, Sequence
 import numpy as np
 import pandas as pd
 
-from ...distances import DistanceCache, Metric
+from ...distances import METRICS, DistanceCache, Metric
 from ..base import BaseTSMeasure
 from . import balance, likelihood, neighbors, overlap, trees
 
@@ -46,7 +46,7 @@ class ClassicHardness:
     ----------
     X : (n, T) array
     y : (n,) array of int
-    distance : {"euclidean", "dtw", "msm", "erp"}
+    distance : {"euclidean", "dtw", "msm", "sbd", "ddtw"}
         Metric of the neighbourhood measures.
     cache : DistanceCache, optional
         Reuse distances already computed for ``X``.
@@ -180,7 +180,7 @@ class ClassicSuite:
 
 
 def classic_measures(
-    distances: Sequence[Metric] = ("euclidean", "dtw"),
+    distances: Sequence[Metric] = METRICS,
     names: Sequence[str] | None = None,
     k: int = 5,
     random_state: int | None = 0,

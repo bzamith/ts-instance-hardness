@@ -6,8 +6,8 @@ inside them. Each is varied here on its own, from the default of the measure, an
 crossed with ``alpha``. The profile of a window size is computed once and shared between the
 settings that use it, and each dataset's scores are kept on disk so an interrupted run resumes.
 
-The distance is not recomputed: the main experiment already has every window measure under DTW, MSM,
-ERP and SBD. The family is the best window measure of the main experiment unless ``--family`` says.
+The distance is not recomputed: the main experiment already has every window measure under every distance of
+`tsihm.distances.METRICS`. The family is the best window measure of the main experiment unless ``--family`` says.
 """
 
 from __future__ import annotations
@@ -22,9 +22,9 @@ import pandas as pd
 from study.analysis.focus import PRIMARY, WINDOW_FAMILIES, best_window_family
 from study.analysis.runs import analysis_parser, correlation_tables, not_larger_than, rho_by_variant
 from tsihm.data import completed, load_ucr
+from tsihm.distances import METRICS
 from tsihm.evaluation.statistics import paired_comparison
 from tsihm.measures.classic import neighbors
-from tsihm.measures.pipeline import WINDOW_DISTANCES
 from tsihm.measures.temporal.neighborhood.multiscale_tkdn import MultiScaleProfile, window_sizes
 from tsihm.measures.temporal.neighborhood.temporal_kdn import TemporalKDN, windowed_profile
 
@@ -89,7 +89,7 @@ def variant_scores(family: str, X: np.ndarray, y: np.ndarray) -> pd.DataFrame:
 def distance_columns(table: pd.DataFrame, family: str) -> pd.DataFrame:
     """The window measure under each distance, from the main experiment (its DTW column is the default)."""
     stem = WINDOW_FAMILIES[family]
-    columns = {"dtw": stem, **{d: f"{stem}_{d}" for d in WINDOW_DISTANCES}}
+    columns = {"dtw": stem, **{d: f"{stem}_{d}" for d in METRICS if d != "dtw"}}
     return pd.DataFrame({f"distance={d}": table[c] for d, c in columns.items() if c in table})
 
 

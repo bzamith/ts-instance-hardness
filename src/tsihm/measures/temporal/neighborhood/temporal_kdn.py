@@ -19,7 +19,7 @@ from typing import Literal
 
 import numpy as np
 
-from ....distances import DistanceCache, Metric, pairwise
+from ....distances import DistanceCache, Metric, pairwise, suffixed
 from ...base import BaseTSMeasure
 
 Summary = Literal["mean", "peak", "sparsity"]
@@ -169,6 +169,7 @@ class TemporalKDN(BaseTSMeasure):
         self.k = k
         self.summary = summary
         self.distance = distance
+        self.name = suffixed("TKDN", distance)
 
     def _window_and_stride(self, length: int) -> tuple[int, int]:
         window = self.window_size or min(length, max(8, length // 5))

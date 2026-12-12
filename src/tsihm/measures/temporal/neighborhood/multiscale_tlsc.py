@@ -2,8 +2,7 @@ r"""Multi-scale temporal local set cardinality (mTLSC).
 
 LSC (Lorena et al., 2019) counts the instances of the class that are closer to a series than its
 nearest enemy, a margin that varies continuously; kDN only counts neighbours of another class, in
-steps of ``1/k``. On the benchmark the margin measures (LSC, N2) lead the classical ones, and the
-windowed profile of kDN (TKDN, mTKDN) leads the temporal ones. mTLSC joins the two: at each
+steps of ``1/k``. mTLSC combines local set cardinality with a windowed temporal profile: at each
 position the windows are compared by DTW, the LSC of the windows gives :math:`h_x(t, w)`, and the
 scales are blended as in :class:`~tsihm.measures.temporal.MultiScaleTemporalKDN`:
 

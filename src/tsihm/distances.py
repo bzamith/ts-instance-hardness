@@ -26,8 +26,15 @@ from aeon.transformations.collection.convolution_based import MiniRocket
 from sklearn.metrics.pairwise import euclidean_distances
 
 Metric = Literal["euclidean", "dtw", "ddtw", "sbd", "msm", "erp", "rocket"]
-#: The elastic and lock-step metrics compared by DDS. "rocket" is a feature space, see below.
-METRICS: tuple[Metric, ...] = ("euclidean", "dtw", "msm", "erp")
+#: One distance per family: lock-step (euclidean), warping (dtw), edit (msm), cross-correlation
+#: (sbd) and warping on the derivative (ddtw). Every measure that reads a distance is computed under
+#: each of them. "rocket" is a feature space, see below.
+METRICS: tuple[Metric, ...] = ("euclidean", "dtw", "msm", "sbd", "ddtw")
+
+
+def suffixed(stem: str, metric: Metric) -> str:
+    """Column name of a distance-based measure: DTW, the reference distance, keeps the bare name."""
+    return stem if metric == "dtw" else f"{stem}_{metric}"
 
 
 def pairwise(X_a: np.ndarray, X_b: np.ndarray | None = None, metric: Metric = "dtw") -> np.ndarray:

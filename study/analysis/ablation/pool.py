@@ -31,7 +31,7 @@ from tsihm.evaluation import spearman_against_reference
 from tsihm.pool import OutOfFoldProbabilities
 from tsihm.reference import REFERENCES, reference_hardness
 
-FOCAL = ("mTLSC", "Consensus_LSC", "mTKDN", "TKDN", "Hybrid_N2", "kDN_ROCKET", "RidgeLOO")
+FOCAL = ("mTLSC", "Consensus_LSC", "mTKDN", "TKDN", "RidgeLOO")
 CLOSEST_TO_THE_WINNERS = ("knn_dtw", "rocket")
 PAIR_CONTROL = "-pair (mean)"
 
