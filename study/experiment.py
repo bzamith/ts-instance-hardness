@@ -293,11 +293,12 @@ def run(
     fast: bool = False,
     max_instances: int | None = None,
     n_jobs: int = 1,
+    max_cost: float | None = None,
 ) -> dict[str, CorrelationStudy]:
     """Run every dataset and seed, then summarise every finished dataset of the folder.
 
     A dataset the protocol cannot support (a class with fewer series than folds, missing values),
-    that is larger than ``max_instances``, or that fails (out of memory, a numerical error) is
+    that is larger than ``max_instances`` series or whose ``n^2 * length`` is above ``max_cost``, or that fails (out of memory, a numerical error) is
     recorded in ``skipped.csv`` with the reason and the run goes on with the next one: one dataset
     must not lose the days of the others.
     """
@@ -310,6 +311,9 @@ def run(
             check_dataset(dataset)
             if max_instances is not None and dataset.n_instances > max_instances:
                 raise ValueError(f"{dataset.n_instances} series, more than {max_instances}")
+            cost = distance_cost(dataset)
+            if max_cost is not None and cost > max_cost:
+                raise ValueError(f"n^2 * length = {cost:.2e}, more than {max_cost:.0e}")
             for seed in seeds:
                 logger.info("running %s, seed %d", name, seed)
                 run_dataset(dataset, seed, out_dir, fast, share_across_seeds=True, n_jobs=n_jobs)
@@ -321,6 +325,11 @@ def run(
             progress.skip(f"{name} skipped", len(seeds) - finished)
     _record_skipped(out_dir, datasets, reasons)
     return write_correlations(out_dir, seeds)
+
+
+def distance_cost(dataset: TimeSeriesDataset) -> float:
+    """``n^2 * length``: how the cost of the distance matrices, which dominate the measures, grows."""
+    return float(dataset.n_instances) ** 2 * dataset.X.shape[1]
 
 
 def write_correlations(out_dir: Path, seeds: Sequence[int]) -> dict[str, CorrelationStudy]:
@@ -345,6 +354,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--jobs", type=int, default=1, help="cores for the pool members (-1: all); same results"
     )
     parser.add_argument(
+        "--max-cost",
+        type=float,
+        default=None,
+        help="skip datasets whose n^2 * length is larger than this (e.g. 5e9)",
+    )
+    parser.add_argument(
         "--collect-only",
         action="store_true",
         help="run nothing: rebuild correlation_*.csv from the datasets already on disk",
@@ -358,7 +373,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.collect_only:
         studies = write_correlations(out, args.seeds)
     else:
-        studies = run(datasets, args.seeds, out, args.fast, args.max_instances, args.jobs)
+        studies = run(
+            datasets, args.seeds, out, args.fast, args.max_instances, args.jobs, args.max_cost
+        )
     for reference, study in studies.items():
         print(f"\n=== reference: {reference} ===")
         print(study.summary().round(3).to_string())

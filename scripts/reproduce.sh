@@ -10,7 +10,8 @@
 #
 #   SEEDS="0 13 42 121 1050"   seeds of the protocol
 #   ARTIFACTS=artifacts        root of everything the stages write
-#   MAX_INSTANCES=2000         skip datasets with more series (default: none; the DTW matrices are O(n^2))
+#   MAX_COST=5e9               skip datasets whose n^2 * length is larger (default: none; the DTW matrices
+#                              grow with it). MAX_INSTANCES=2000 caps the number of series instead.
 #   JOBS=1                     cores used by the pool members (-1: all; the results do not change)
 #   FAST=1                     three-member pool, for a smoke run
 set -euo pipefail
@@ -21,7 +22,8 @@ ARTIFACTS="${ARTIFACTS:-artifacts}"
 JOBS="${JOBS:-1}"
 SYNTHETIC="$ARTIFACTS/synthetic"
 CAP_FLAG=()
-if [[ -n "${MAX_INSTANCES:-}" && "$MAX_INSTANCES" != "0" ]]; then CAP_FLAG=(--max-instances "$MAX_INSTANCES"); fi
+if [[ -n "${MAX_INSTANCES:-}" && "$MAX_INSTANCES" != "0" ]]; then CAP_FLAG+=(--max-instances "$MAX_INSTANCES"); fi
+if [[ -n "${MAX_COST:-}" && "$MAX_COST" != "0" ]]; then CAP_FLAG+=(--max-cost "$MAX_COST"); fi
 FAST_FLAG=()
 if [[ "${FAST:-0}" == "1" ]]; then FAST_FLAG=(--fast); fi
 
@@ -92,7 +94,7 @@ stage_inventory() {
 }
 
 stage_experiment() {
-  note "seeds: $SEEDS; series cap: ${MAX_INSTANCES:-none}"
+  note "seeds: $SEEDS; cost cap n^2*T: ${MAX_COST:-none}; series cap: ${MAX_INSTANCES:-none}"
   py study.experiment --seeds $SEEDS --out "$ARTIFACTS" --jobs "$JOBS" \
     ${CAP_FLAG[@]+"${CAP_FLAG[@]}"} ${FAST_FLAG[@]+"${FAST_FLAG[@]}"}
 }

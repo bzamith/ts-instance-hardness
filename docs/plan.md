@@ -32,17 +32,21 @@ scripts/reproduce.sh paper          # 6. tables, figures, main.pdf
 ```
 
 `scripts/reproduce.sh` with no argument runs all of it; `--list` prints the stages. Settings: `SEEDS`
-(default `0 13 42 121 1050`), `ARTIFACTS`, `MAX_INSTANCES` (default 2000, `0` = no cap), `FAST=1`
+(default `0 13 42 121 1050`), `ARTIFACTS`, `MAX_COST` (the cost criterion `n² · T`, default none; the study uses `5e9`), `FAST=1`
 (smoke run), `STRICT=1` (stop at a stage not implemented yet).
 
 ## 2. The main run (`experiment`)
 
 **Datasets.** One fixed list, `tsihm.data.DATASETS`: the 85 datasets of Bagnall et al. (2017) plus
-Chinatown, 86 univariate equal-length datasets, all analysed together. Skipped, and listed with the
-reason in `skipped.csv`: missing values, a class with fewer series than folds, more than
-`MAX_INSTANCES` series (DTW matrices are O(n²)), or a failure while running (the run goes on with the
-next dataset). Under the 2000-series cap about 70 datasets are expected to run; `inventory` gives the
-real number.
+Chinatown, 86 univariate equal-length datasets. **Inclusion criterion: `n² · T ≤ 5·10⁹`** (`n` series
+of length `T`), the quantity the cost of the distance matrices grows with. It keeps 73 of the 86 and
+leaves out 13 (listed with their value in `scripts/distribution/excluded.csv`, from the largest
+down: StarLightCurves, ElectricDevices, UWaveGestureLibraryAll, FordA, the two
+NonInvasiveFetalECGThorax, FordB, Wafer, the three UWaveGestureLibrary axes, Mallat and HandOutlines).
+The limit was set by the computational budget of the study, and the paper says so. Also skipped, and
+listed with the reason in `skipped.csv`: missing values, a class with fewer series than folds, or a
+failure while running (the run goes on with the next dataset). The cap is `--max-cost 5e9` of
+`study.experiment` (`MAX_COST` in `scripts/reproduce.sh` and `scripts/run_parallel.sh`).
 
 **Protocol, per dataset and seed.**
 

@@ -74,7 +74,7 @@ scripts/reproduce.sh                    # all stages, five seeds
 scripts/reproduce.sh ablation paper     # only these stages
 scripts/reproduce.sh --list             # the stages and what each writes
 SEEDS="0" scripts/reproduce.sh          # one seed
-MAX_INSTANCES=1000 scripts/reproduce.sh experiment   # skip datasets with more than 1000 series
+MAX_COST=5e9 scripts/reproduce.sh experiment   # skip datasets with n^2 * length above 5e9 (the study's criterion)
 FAST=1 scripts/reproduce.sh experiment  # three-member pool, for a smoke run
 ```
 
@@ -93,7 +93,7 @@ The datasets are fixed in `tsihm.data.DATASETS`: the 85 of the benchmark of Bagn
 
 The stages of `docs/plan.md` that are not written yet (`rank_metrics`, `statistics`, `sensitivity`, `meta`, `combination`, `embedding`, `label_noise`, `utility`) are already in the script: they print that they are planned and are skipped (`STRICT=1` stops instead), and run as soon as their module exists.
 
-Datasets with missing values, a class smaller than the number of folds, more series than `MAX_INSTANCES`, or that fail (for instance out of memory) are skipped, listed in `skipped.csv` with the reason, and the run goes on with the next one. The synthetic data are a **separate experiment**: each of the 23 controlled conditions goes through the same steps as a real dataset, with its own artifacts under `artifacts/synthetic/`, and conditions are interventions, not datasets, so they never enter the tests over the real ones. The synthetic factors are noise, class overlap, phase shift, time warping, series length and number of classes, moved one at a time from a base condition. The localisation check plants a conflict in a known region of some series and asks whether the temporal profile peaks there.
+Datasets with missing values, a class smaller than the number of folds, `n² · length` above `MAX_COST`, or that fail (for instance out of memory) are skipped, listed in `skipped.csv` with the reason, and the run goes on with the next one. The synthetic data are a **separate experiment**: each of the 23 controlled conditions goes through the same steps as a real dataset, with its own artifacts under `artifacts/synthetic/`, and conditions are interventions, not datasets, so they never enter the tests over the real ones. The synthetic factors are noise, class overlap, phase shift, time warping, series length and number of classes, moved one at a time from a base condition. The localisation check plants a conflict in a known region of some series and asks whether the temporal profile peaks there.
 
 ## Running
 

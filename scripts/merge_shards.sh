@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 ARTIFACTS="${ARTIFACTS:-artifacts}"
-SEEDS="${SEEDS:-0 13 42}"
+SEEDS="${SEEDS:-0 13 42 121 1050}"
 mkdir -p "$ARTIFACTS"
 for shards in "$@"; do
   for shard in "$shards"/*/; do

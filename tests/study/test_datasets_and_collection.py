@@ -121,3 +121,14 @@ def test_collect_only_rebuilds_the_correlation_tables_from_disk(tmp_path, toy, m
     monkeypatch.setattr(experiment, "run", forbidden)
     experiment.main(["--collect-only", "--seeds", "0", "--out", str(tmp_path)])
     assert table.read_text() == expected
+
+
+def test_a_dataset_above_the_cost_cap_is_skipped_with_the_reason(tmp_path, toy, monkeypatch):
+    monkeypatch.setattr(experiment, "default_measures", lambda seed: [DistanceDisagreement()])
+    monkeypatch.setattr(experiment, "load_ucr", lambda name: toy)
+    cost = toy.n_instances**2 * toy.X.shape[1]
+    experiment.run(["toy"], [0], tmp_path / "under", fast=True, max_cost=cost)
+    assert (tmp_path / "under" / "seed=0" / "toy").exists()
+    experiment.run(["toy"], [0], tmp_path / "over", fast=True, max_cost=cost - 1)
+    reason = pd.read_csv(tmp_path / "over" / "skipped.csv", index_col=0).loc["toy", "reason"]
+    assert "n^2 * length" in reason and not (tmp_path / "over" / "seed=0" / "toy").exists()

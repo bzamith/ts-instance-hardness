@@ -56,8 +56,11 @@ def main() -> None:
     parser.add_argument(
         "--done", type=Path, default=None, help="artifacts folder: skip finished ones"
     )
-    parser.add_argument("--seeds", nargs="+", default=["0", "13", "42"])
+    parser.add_argument("--seeds", nargs="+", default=["0", "13", "42", "121", "1050"])
     parser.add_argument("--machines", type=int, default=4)
+    parser.add_argument(
+        "--max-cost", type=float, default=5e9, help="n^2 * length of the largest dataset kept"
+    )
     parser.add_argument("--out", type=Path, default=HERE / "distribution")
     args = parser.parse_args()
 
@@ -65,10 +68,17 @@ def main() -> None:
     if args.done:
         inventory = {k: v for k, v in inventory.items() if k not in finished(args.done, args.seeds)}
     cost = {name: n * n * length for name, (n, length) in inventory.items()}
+    excluded = {name: c for name, c in cost.items() if c > args.max_cost}
+    cost = {name: c for name, c in cost.items() if c <= args.max_cost}
 
     args.out.mkdir(parents=True, exist_ok=True)
     for old in args.out.glob("*.txt"):
         old.unlink()
+    (args.out / "excluded.csv").write_text(
+        "dataset,n_squared_times_length\n"
+        + "".join(f"{name},{c}\n" for name, c in sorted(excluded.items(), key=lambda kv: kv[1]))
+    )
+    print(f"excluded (n^2 * length > {args.max_cost:.0e}): {len(excluded)} datasets")
     total = sum(cost.values())
     for index, names in enumerate(deal(cost, args.machines), start=1):
         (args.out / f"machine_{index}.txt").write_text("\n".join(names) + "\n")
