@@ -30,6 +30,9 @@ All scores grow with hardness. Comparisons of an instance with the rest of the d
 
 ## Layout
 
+The repository has two parts. `src/tsihm/` is the library: it installs, and nothing in it knows about the
+study. `study/` reproduces the paper with that library and is run from the repository root.
+
 | Path | Contents |
 |---|---|
 | `src/tsihm/data/` | UCR loading (aeon), the fixed list of the study's datasets, inventory |
@@ -40,11 +43,14 @@ All scores grow with hardness. Comparisons of an instance with the rest of the d
 | `src/tsihm/measures/temporal/` | Time-series measures, one package per family: `neighborhood/`, `tree/`, `feature/`, `model/`, `outlier/` |
 | `src/tsihm/measures/pipeline.py` | `HardnessEvaluator`: all measures on a dataset, timed |
 | `src/tsihm/evaluation/` | Spearman, Friedman/Nemenyi, Wilcoxon + Holm |
-| `src/tsihm/experiment.py` | The protocol and its command line |
-| `src/tsihm/analysis/` | Analyses that only read the artifacts: `report`, `timing`, `ablation/{pool,components}` |
-| `src/tsihm/validation/` | Controlled experiments with their own artifacts: synthetic factors, localisation |
-| `src/tsihm/paper/` | Tables, numbers and figures of `paper/main.tex`, generated from the artifacts |
-| `docs/plan.md` | What is left to do for the journal version, and in which order |
+| `study/experiment.py` | The main run: the protocol on every dataset and seed, and its command line |
+| `study/analysis/` | Analyses that read the artifacts: `report`, `rank_metrics`, `statistics`, `sensitivity`, `meta`, `combination`, `embedding`, `timing`, `ablation/{pool,components}`; `focus` picks the best measures from the results |
+| `study/validation/` | Experiments with their own ground truth: synthetic factors, localisation, `label_noise`, and `utility` (pruning the hardest training series) |
+| `study/paper/` | Tables, numbers and figures of `paper/main.tex`, generated from the artifacts |
+| `study/settings.py`, `study/progress.py` | Where the artifacts live and the seeds; the progress bar of the long stages |
+| `scripts/reproduce.sh` | Every stage of the study, from the datasets to the paper |
+| `docs/plan.md` | The main run and each experiment: what it asks, what it needs, what it costs |
+| `tests/` | `tests/study/` for the study; the rest for the library (`classic/`, `temporal/`, `pool/`, ...) |
 
 Each TS-IHM module exposes the per-instance function (`temporal_kdn_profile(x, X_train, y_train, ...)`, ...) and a `BaseTSMeasure` class that scores a whole dataset leave-one-out.
 
@@ -59,15 +65,15 @@ poetry install
 
 ## Running everything
 
-Every analysis is a stage of `reproduce.sh`, and every stage resumes from what is on disk:
+Every analysis is a stage of `scripts/reproduce.sh`, and every stage resumes from what is on disk:
 
 ```bash
-./reproduce.sh                    # all stages, five seeds
-./reproduce.sh ablation paper     # only these stages
-./reproduce.sh --list             # the stages and what each writes
-SEEDS="0" ./reproduce.sh          # one seed
-MAX_INSTANCES=1000 ./reproduce.sh experiment   # skip datasets with more than 1000 series
-FAST=1 ./reproduce.sh experiment  # three-member pool, for a smoke run
+scripts/reproduce.sh                    # all stages, five seeds
+scripts/reproduce.sh ablation paper     # only these stages
+scripts/reproduce.sh --list             # the stages and what each writes
+SEEDS="0" scripts/reproduce.sh          # one seed
+MAX_INSTANCES=1000 scripts/reproduce.sh experiment   # skip datasets with more than 1000 series
+FAST=1 scripts/reproduce.sh experiment  # three-member pool, for a smoke run
 ```
 
 The datasets are fixed in `tsihm.data.DATASETS`: the 85 of the benchmark of Bagnall et al. (2017), the standard set of the field, plus Chinatown (86). Everything is written to `artifacts/`:
@@ -75,13 +81,13 @@ The datasets are fixed in `tsihm.data.DATASETS`: the 85 of the benchmark of Bagn
 | Stage | Module | Output |
 |---|---|---|
 | `inventory` | `tsihm.data` | `datasets.csv`: size of every dataset of the study |
-| `experiment` | `tsihm.experiment` | `seed=<s>/<dataset>/`, `correlation_<reference>.csv`, `skipped.csv` |
-| `report` | `tsihm.analysis.report` | `report.txt` |
-| `synthetic` | `tsihm.validation factors` | `synthetic/` (a separate experiment) |
-| `localisation` | `tsihm.validation localisation` | `synthetic/` |
-| `ablation` | `tsihm.analysis.ablation {pool,components}` | `ablation_*.csv` |
-| `timing` | `tsihm.analysis.timing` | `standalone_timing/` |
-| `paper` | `tsihm.paper` | `paper/generated/*.tex`, `paper/figures/*.pdf`, `paper/main.pdf` |
+| `experiment` | `study.experiment` | `seed=<s>/<dataset>/`, `correlation_<reference>.csv`, `skipped.csv` |
+| `report` | `study.analysis.report` | `report.txt` |
+| `synthetic` | `study.validation factors` | `synthetic/` (a separate experiment) |
+| `localisation` | `study.validation localisation` | `synthetic/` |
+| `ablation` | `study.analysis.ablation {pool,components}` | `ablation_*.csv` |
+| `timing` | `study.analysis.timing` | `standalone_timing/` |
+| `paper` | `study.paper` | `paper/generated/*.tex`, `paper/figures/*.pdf`, `paper/main.pdf` |
 
 The stages of `docs/plan.md` that are not written yet (`rank_metrics`, `statistics`, `sensitivity`, `meta`, `combination`, `embedding`, `label_noise`, `utility`) are already in the script: they print that they are planned and are skipped (`STRICT=1` stops instead), and run as soon as their module exists.
 
@@ -90,8 +96,8 @@ Datasets with missing values, a class smaller than the number of folds, more ser
 ## Running
 
 ```bash
-poetry run python -m tsihm.experiment --fast --datasets Coffee --seeds 0 --out /tmp/smoke   # smoke run
-poetry run python -m tsihm.experiment                                      # all datasets, 5 seeds -> artifacts
+poetry run python -m study.experiment --fast --datasets Coffee --seeds 0 --out /tmp/smoke   # smoke run
+poetry run python -m study.experiment                                      # all datasets, 5 seeds -> artifacts
 ```
 
 The pool has one member per family of the taxonomy of Middlehurst et al. (2024): `knn_dtw` (distance), `boss` (dictionary), `rdst` (shapelet), `catch22` (feature), `tsf` (interval), `rocket` (convolution), `fcn` (deep learning, a small PyTorch FCN, since aeon's deep classifiers need TensorFlow) and `hc2` (hybrid, HIVE-COTE 2 with far fewer shapelets, trees, kernels and parameter samples than its defaults, to stay affordable). All are calibrated. Out-of-fold probabilities are stored member by member, each signed with its settings: adding a member runs that member alone, on the folds of the stored ones, and the references and correlations are then rebuilt from the larger pool.
@@ -101,7 +107,7 @@ Train and test splits are merged. Per dataset and seed, artifacts go to `artifac
 Then compare the measures over all datasets:
 
 ```bash
-poetry run python -m tsihm.analysis.report artifacts
+poetry run python -m study.analysis.report artifacts
 ```
 
 For each reference it prints the ranking (mean rho, worst dataset, wins), the Friedman ranks with the Nemenyi critical difference (descriptive), and the main test: each TS-IHM measure against the strongest classical measure, chosen leave-one-out, by a paired Wilcoxon over datasets with Holm correction.

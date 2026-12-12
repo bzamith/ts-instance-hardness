@@ -3,6 +3,9 @@ import warnings
 import numpy as np
 import pytest
 
+from tsihm.pool import cross_val_pool_probabilities
+from tsihm.pool.classifiers import fast_pool
+
 warnings.filterwarnings("ignore")
 
 
@@ -33,3 +36,10 @@ def clean():
 @pytest.fixture(scope="session")
 def noisy_labels():
     return make_dataset(n_flipped=6, noise=0.5, seed=1)
+
+
+@pytest.fixture(scope="session")
+def predictions(noisy_labels):
+    """Out-of-fold probabilities of the three-member pool on the noisy-label dataset."""
+    X, y, _ = noisy_labels
+    return cross_val_pool_probabilities(X, y, fast_pool(0), cv=3, random_state=0)

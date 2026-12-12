@@ -1,6 +1,6 @@
 # Plan for the journal version
 
-`reproduce.sh` is the single entry point. The study has **one main run** (the protocol on all the
+`scripts/reproduce.sh` is the single entry point. The study has **one main run** (the protocol on all the
 datasets) and **eight experiments** that read what the main run produced (or, for the synthetic and
 label-noise ones, generate their own data). Every stage resumes from what is on disk, and nothing that
 goes into the paper is produced by hand.
@@ -22,16 +22,16 @@ paper/                           main.tex, plus tables, numbers and figures gene
 ## 1. Order of execution
 
 ```bash
-./reproduce.sh inventory      # 0. sizes of the datasets; read datasets.txt before the next line
-./reproduce.sh experiment     # 1. THE MAIN RUN (longest stage; days)
-./reproduce.sh report         # 2. main results
-./reproduce.sh ablation timing synthetic localisation        # 3. experiments A to D
-./reproduce.sh rank_metrics statistics sensitivity meta combination embedding   # 4. E to J
-./reproduce.sh label_noise utility                           # 5. K and L
-./reproduce.sh paper          # 6. tables, figures, main.pdf
+scripts/reproduce.sh inventory      # 0. sizes of the datasets; read datasets.txt before the next line
+scripts/reproduce.sh experiment     # 1. THE MAIN RUN (longest stage; days)
+scripts/reproduce.sh report         # 2. main results
+scripts/reproduce.sh ablation timing synthetic localisation        # 3. experiments A to D
+scripts/reproduce.sh rank_metrics statistics sensitivity meta combination embedding   # 4. E to J
+scripts/reproduce.sh label_noise utility                           # 5. K and L
+scripts/reproduce.sh paper          # 6. tables, figures, main.pdf
 ```
 
-`./reproduce.sh` with no argument runs all of it; `--list` prints the stages. Settings: `SEEDS`
+`scripts/reproduce.sh` with no argument runs all of it; `--list` prints the stages. Settings: `SEEDS`
 (default `0 13 42 121 1050`), `ARTIFACTS`, `MAX_INSTANCES` (default 2000, `0` = no cap), `FAST=1`
 (smoke run), `STRICT=1` (stop at a stage not implemented yet).
 
@@ -75,12 +75,12 @@ each reference?*
 ## 3. The experiments
 
 Nothing in the focused analyses is fixed beforehand: "best proposed measure" and "strongest classical
-measure" are read from the correlation tables of the main run (`tsihm.analysis.focus`). Choosing them on the
+measure" are read from the correlation tables of the main run (`study.analysis.focus`). Choosing them on the
 same datasets they are described on flatters them, so these analyses are descriptive; the inference stays
 in `report` and `statistics`, which test every challenger against a classical measure chosen
 leave-one-out.
 
-All twelve are implemented and tested. A module of `tsihm.analysis` only reads artifacts, never trains
+All twelve are implemented and tested. A module of `study.analysis` only reads artifacts, never trains
 the pool, and takes `artifacts/` as argument. The ones that recompute something (`sensitivity`,
 `label_noise`, `utility`) keep what they compute per dataset and resume, and leave out datasets above a
 size cap of their own (`--max-instances`: 1000 series, 500 for `label_noise`, whose measures run once
@@ -88,15 +88,15 @@ per noise rate), listing them in the output.
 
 | | Stage | Module | Question | Needs | Cost | Status |
 |---|---|---|---|---|---|---|
-| A | `ablation` | `tsihm.analysis.ablation {pool,components}` | Is the result an artefact of the pool? Which part of mTLSC (the window measure the study started from) matters? | main run | minutes | implemented |
-| B | `synthetic` | `tsihm.validation factors` | Which data conditions (noise, overlap, imbalance, length…) make each measure work? 23 conditions | nothing | hours | implemented |
-| C | `localisation` | `tsihm.validation localisation` | Do the measures find planted conflicts (AUC)? | nothing | hours | implemented |
-| D | `timing` | `tsihm.analysis.timing` | What does each measure cost alone? Five small datasets, seed 0 | nothing | ~1 h | implemented |
-| E | `rank_metrics` | `tsihm.analysis.rank_metrics` | Do the conclusions hold at the top of the ranking? Kendall τ, precision@k (5%, 10% hardest), NDCG, same tests as `report` | main run | minutes | implemented |
-| F | `statistics` | `tsihm.analysis.statistics` | How certain are the differences? Critical-difference diagram, bootstrap CI over datasets of mean ρ and of the gain over the best classical, variance components (dataset, seed, residual) | main run | minutes | implemented |
-| G | `sensitivity` | `tsihm.analysis.sensitivity` | Is the best window measure a lucky setting? Scales, α, stride and the distance inside the windows: one factor at a time plus a scales × α factorial; window profiles shared between grid points. The family (mTKDN, mTLSC or mTN2) is the best one of the main run unless `--family` says otherwise | datasets | hours | implemented |
-| H | `meta` | `tsihm.analysis.meta` | For which data does the gain appear? Gain of the best proposed measure over the strongest classical one (both read from the main run, not fixed in advance) against n, length, classes, imbalance, pool accuracy; leave-one-dataset-out regression | main run | minutes | implemented |
-| I | `combination` | `tsihm.analysis.combination` | Are the families complementary? Correlation map, clustering, rank averages, greedy selection and stacking with leave-one-dataset-out | main run | minutes | implemented |
-| J | `embedding` | `tsihm.analysis.embedding` | Does a 2-D map of the measures separate hard from easy series (PyHard/ISA style)? | main run | minutes | implemented |
-| K | `label_noise` | `tsihm.validation.label_noise` | Ground truth independent of the pool: labels flipped (5, 10, 20%) at known positions; AUC and precision@k of each measure, against the pool's own hardness as a baseline; wrong label or hard boundary (AUC restricted to series that were already hard)? | datasets | hours (measures per noise rate, no pool) | implemented |
-| L | `utility` | `tsihm.utility` | Do the measures serve a purpose? Prune the hardest 5, 10 and 20% of the training set (clean, and with 10% of the training labels flipped) and measure test accuracy of kNN-DTW, ROCKET and TSF, against random pruning and pruning by a pool run on the training set alone. Selectors: the best proposed and the strongest classical measure of the main run. Hardness of test series is not asked: the measures score only the series they are given, with their labels | datasets | hours (final models, not the pool) | implemented |
+| A | `ablation` | `study.analysis.ablation {pool,components}` | Is the result an artefact of the pool? Which part of mTLSC (the window measure the study started from) matters? | main run | minutes | implemented |
+| B | `synthetic` | `study.validation factors` | Which data conditions (noise, overlap, imbalance, length…) make each measure work? 23 conditions | nothing | hours | implemented |
+| C | `localisation` | `study.validation localisation` | Do the measures find planted conflicts (AUC)? | nothing | hours | implemented |
+| D | `timing` | `study.analysis.timing` | What does each measure cost alone? Five small datasets, seed 0 | nothing | ~1 h | implemented |
+| E | `rank_metrics` | `study.analysis.rank_metrics` | Do the conclusions hold at the top of the ranking? Kendall τ, precision@k (5%, 10% hardest), NDCG, same tests as `report` | main run | minutes | implemented |
+| F | `statistics` | `study.analysis.statistics` | How certain are the differences? Critical-difference diagram, bootstrap CI over datasets of mean ρ and of the gain over the best classical, variance components (dataset, seed, residual) | main run | minutes | implemented |
+| G | `sensitivity` | `study.analysis.sensitivity` | Is the best window measure a lucky setting? Scales, α, stride and the distance inside the windows: one factor at a time plus a scales × α factorial; window profiles shared between grid points. The family (mTKDN, mTLSC or mTN2) is the best one of the main run unless `--family` says otherwise | datasets | hours | implemented |
+| H | `meta` | `study.analysis.meta` | For which data does the gain appear? Gain of the best proposed measure over the strongest classical one (both read from the main run, not fixed in advance) against n, length, classes, imbalance, pool accuracy; leave-one-dataset-out regression | main run | minutes | implemented |
+| I | `combination` | `study.analysis.combination` | Are the families complementary? Correlation map, clustering, rank averages, greedy selection and stacking with leave-one-dataset-out | main run | minutes | implemented |
+| J | `embedding` | `study.analysis.embedding` | Does a 2-D map of the measures separate hard from easy series (PyHard/ISA style)? | main run | minutes | implemented |
+| K | `label_noise` | `study.validation.label_noise` | Ground truth independent of the pool: labels flipped (5, 10, 20%) at known positions; AUC and precision@k of each measure, against the pool's own hardness as a baseline; wrong label or hard boundary (AUC restricted to series that were already hard)? | datasets | hours (measures per noise rate, no pool) | implemented |
+| L | `utility` | `study.validation.utility` | Do the measures serve a purpose? Prune the hardest 5, 10 and 20% of the training set (clean, and with 10% of the training labels flipped) and measure test accuracy of kNN-DTW, ROCKET and TSF, against random pruning and pruning by a pool run on the training set alone. Selectors: the best proposed and the strongest classical measure of the main run. Hardness of test series is not asked: the measures score only the series they are given, with their labels | datasets | hours (final models, not the pool) | implemented |
