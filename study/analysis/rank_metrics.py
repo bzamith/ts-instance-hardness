@@ -13,7 +13,6 @@ Each table then goes through the same comparison as the main report.
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -22,9 +21,8 @@ import pandas as pd
 from scipy.stats import kendalltau
 
 from study.analysis.report import compare
-from study.analysis.runs import iter_runs, mean_over_seeds, top_set
-from study.settings import ROOT, SEEDS
-from tsihm.data import add_dataset_filter, completed
+from study.analysis.runs import analysis_parser, iter_runs, mean_over_seeds, top_set
+from tsihm.data import completed
 from tsihm.reference import REFERENCES
 
 FRACTIONS = {"precision_5": 0.05, "precision_10": 0.10}
@@ -93,10 +91,7 @@ def rank_metric_tables(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("artifacts", type=Path, nargs="?", default=ROOT)
-    parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
-    add_dataset_filter(parser)
+    parser = analysis_parser(__doc__)
     args = parser.parse_args(argv)
 
     datasets = completed(args.artifacts, args.datasets, args.seeds)

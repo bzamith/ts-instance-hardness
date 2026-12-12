@@ -139,6 +139,14 @@ class TimeSeriesDataset:
         return len(self.classes)
 
 
+def distance_cost(n, length):
+    """``n^2 * length``: how the cost of the distance matrices, which dominate the measures, grows.
+
+    Works on numbers and on columns of a table. It is the quantity of the study's inclusion criterion.
+    """
+    return n**2 * length
+
+
 def load_ucr(
     name: str, split: Split = "all", cache_dir: str | Path | None = None
 ) -> TimeSeriesDataset:

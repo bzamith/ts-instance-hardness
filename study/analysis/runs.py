@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
@@ -9,8 +10,30 @@ import numpy as np
 import pandas as pd
 
 from study.analysis.report import families
+from study.settings import ROOT, SEEDS
+from tsihm.data import add_dataset_filter
 from tsihm.evaluation import CorrelationStudy, spearman_against_reference
 from tsihm.reference import REFERENCES
+
+
+def analysis_parser(doc: str | None) -> argparse.ArgumentParser:
+    """The command line every analysis shares: where the artifacts are, the seeds, which datasets."""
+    parser = argparse.ArgumentParser(description=(doc or "").strip().splitlines()[0])
+    parser.add_argument("artifacts", type=Path, nargs="?", default=ROOT)
+    parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
+    add_dataset_filter(parser)
+    return parser
+
+
+def not_larger_than(artifacts: Path, datasets: Sequence[str], seed: int, cap: int) -> list[str]:
+    """The datasets of at most ``cap`` series; the others are named on screen and left out."""
+    sizes = {
+        n: len(pd.read_csv(artifacts / f"seed={seed}" / n / "references.csv")) for n in datasets
+    }
+    left_out = [name for name, size in sizes.items() if size > cap]
+    if left_out:
+        print(f"left out ({cap} series at most): {', '.join(left_out)}")
+    return [name for name in datasets if name not in left_out]
 
 
 def read_run(artifacts: Path, dataset: str, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:

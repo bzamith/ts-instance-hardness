@@ -1,6 +1,5 @@
 import numpy as np
 import pandas as pd
-import pytest
 from aeon.datasets.tsc_datasets import univariate2015, univariate_equal_length
 
 from study import experiment
@@ -12,12 +11,6 @@ def test_the_datasets_are_a_fixed_list_of_the_archive():
     assert len(DATASETS) == len(set(DATASETS)) == 86
     assert set(univariate2015) <= set(DATASETS) <= set(univariate_equal_length)
     assert "Chinatown" in DATASETS and list(DATASETS) == sorted(DATASETS, key=str.lower)
-
-
-@pytest.fixture
-def toy(noisy_labels):
-    X, y, _ = noisy_labels
-    return TimeSeriesDataset("toy", X, y, np.array([0, 1]))
 
 
 def test_run_skips_what_the_protocol_cannot_support_and_records_why(tmp_path, toy, monkeypatch):

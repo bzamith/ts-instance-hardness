@@ -12,6 +12,7 @@ import hashlib
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -43,6 +44,17 @@ class OutOfFoldProbabilities:
     n_folds: int
     #: Seconds each member took to fit and predict every fold; empty if not recorded.
     seconds: dict[str, float] = field(default_factory=dict)
+
+    @classmethod
+    def load(cls, path: Path) -> OutOfFoldProbabilities:
+        """Read the ``oof_probabilities.npz`` written by a run (the seconds are not kept in it)."""
+        stored = np.load(path, allow_pickle=False)
+        return cls(
+            stored["values"],
+            [str(name) for name in stored["model_names"]],
+            stored["classes"],
+            int(stored["n_folds"]),
+        )
 
     @property
     def n_models(self) -> int:

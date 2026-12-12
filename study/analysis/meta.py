@@ -10,7 +10,6 @@ With a few dozen datasets this is descriptive, and the characteristics are corre
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -21,9 +20,8 @@ from sklearn.linear_model import Ridge
 from sklearn.preprocessing import StandardScaler
 
 from study.analysis.focus import best_proposed, gain_over_classic, strongest_classic
-from study.analysis.runs import correlation_tables
-from study.settings import ROOT, SEEDS
-from tsihm.data import add_dataset_filter, completed, load_ucr
+from study.analysis.runs import analysis_parser, correlation_tables
+from tsihm.data import completed, load_ucr
 
 FEATURES = ("log_series", "length", "classes", "imbalance", "pool_accuracy")
 
@@ -91,10 +89,7 @@ def leave_one_dataset_out(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("artifacts", type=Path, nargs="?", default=ROOT)
-    parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
-    add_dataset_filter(parser)
+    parser = analysis_parser(__doc__)
     args = parser.parse_args(argv)
 
     out = args.artifacts / "meta"

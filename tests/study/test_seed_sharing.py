@@ -2,7 +2,6 @@ import numpy as np
 import pytest
 
 from study import experiment
-from tsihm.data import TimeSeriesDataset
 from tsihm.measures.base import BaseTSMeasure
 from tsihm.measures.classic import classic_measures
 from tsihm.measures.pipeline import default_measures
@@ -41,12 +40,6 @@ def test_which_measures_depend_on_the_seed():
     assert not TemporalKDN().seed_dependent and ShapeletConflict(random_state=0).seed_dependent
     assert not FeatureClassicMeasure("F1", FeatureClassicsSuite("window")).seed_dependent
     assert all(m.seed_dependent for m in classic_measures(names=("DS", "DCP", "TD_P", "TD_U")))
-
-
-@pytest.fixture
-def toy(noisy_labels):
-    X, y, _ = noisy_labels
-    return TimeSeriesDataset("toy", X, y, np.array([0, 1]))
 
 
 @pytest.fixture

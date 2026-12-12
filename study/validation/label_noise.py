@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from study.analysis.runs import summarise_table, top_set
+from study.analysis.runs import not_larger_than, summarise_table, top_set
 from study.progress import Progress, configure_logging
 from study.settings import ROOT, SEEDS
 from study.validation.localisation import detection_auc
@@ -86,16 +86,6 @@ def pool_baselines(predictions: OutOfFoldProbabilities, noisy: np.ndarray) -> pd
     return pd.DataFrame(reference_hardness(noisy, predictions)).add_prefix("pool_")
 
 
-def stored_predictions(folder: Path) -> OutOfFoldProbabilities:
-    stored = np.load(folder / "oof_probabilities.npz", allow_pickle=False)
-    return OutOfFoldProbabilities(
-        stored["values"],
-        [str(name) for name in stored["model_names"]],
-        stored["classes"],
-        int(stored["n_folds"]),
-    )
-
-
 def run_dataset(
     name: str,
     X: np.ndarray,
@@ -113,7 +103,7 @@ def run_dataset(
     run = artifacts / f"seed={seed}" / name
     folder = artifacts / "label_noise" / f"seed={seed}" / name
     folder.mkdir(parents=True, exist_ok=True)
-    predictions = stored_predictions(run)
+    predictions = OutOfFoldProbabilities.load(run / "oof_probabilities.npz")
     clean = reference_hardness(y, predictions)["probability"]
     results: dict[tuple[str, float], pd.Series] = {}
     realized = []
@@ -191,14 +181,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     configure_logging()
 
     datasets = completed(args.out, args.datasets, args.seeds)
-    sizes = {
-        n: len(pd.read_csv(args.out / f"seed={args.seeds[0]}" / n / "references.csv"))
-        for n in datasets
-    }
-    left_out = [n for n, size in sizes.items() if size > args.max_instances]
-    if left_out:
-        print(f"left out ({args.max_instances} series at most): {', '.join(left_out)}")
-    datasets = [n for n in datasets if n not in left_out]
+    datasets = not_larger_than(args.out, datasets, args.seeds[0], args.max_instances)
     for (metric, rate), table in run(args.out, datasets, args.seeds, args.rates).items():
         table.to_csv(args.out / "label_noise" / f"{metric}_rate={rate}.csv")
         print(f"\n{'=' * 8} {metric}, {rate:.0%} of the labels flipped {'=' * 8}")

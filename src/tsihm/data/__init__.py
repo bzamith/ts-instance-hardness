@@ -1,4 +1,4 @@
-from .loading import DATASETS, TimeSeriesDataset, check_dataset, load_ucr
+from .loading import DATASETS, TimeSeriesDataset, check_dataset, distance_cost, load_ucr
 from .selection import (
     add_dataset_arguments,
     add_dataset_filter,
@@ -13,6 +13,7 @@ __all__ = [
     "add_dataset_arguments",
     "add_dataset_filter",
     "check_dataset",
+    "distance_cost",
     "completed",
     "load_ucr",
     "selected_datasets",

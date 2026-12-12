@@ -27,6 +27,7 @@ import pandas as pd
 
 from study.progress import clock
 from study.settings import ROOT, SEEDS
+from tsihm.data import distance_cost
 
 BOLD, DIM, RED, GREEN = "\033[1m", "\033[2m", "\033[31m", "\033[32m"
 YELLOW, CYAN, RESET = "\033[33m", "\033[36m", "\033[0m"
@@ -43,7 +44,7 @@ def weights(names: Sequence[str], inventory: Path) -> dict[str, float]:
     if not inventory.exists():
         return dict.fromkeys(names, 1.0)
     sizes = pd.read_csv(inventory, index_col=0)
-    cost = (sizes["n"] ** 2 * sizes["length"]).to_dict()
+    cost = distance_cost(sizes["n"], sizes["length"]).to_dict()
     return {name: float(cost.get(name, 1.0)) ** WEIGHT_EXPONENT for name in names}
 
 

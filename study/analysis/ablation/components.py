@@ -12,16 +12,15 @@ seed and averaged, as in the main experiment.
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from study.analysis.runs import rho_by_variant
-from study.settings import ROOT, SEEDS
-from tsihm.data import DATASETS, add_dataset_filter, completed, load_ucr
+from study.analysis.runs import analysis_parser, rho_by_variant
+from study.settings import SEEDS
+from tsihm.data import DATASETS, completed, load_ucr
 from tsihm.evaluation.statistics import paired_comparison
 from tsihm.measures.temporal.neighborhood.multiscale_tkdn import window_sizes
 from tsihm.measures.temporal.neighborhood.multiscale_tlsc import MultiScaleTemporalLSC
@@ -85,10 +84,7 @@ def summarise(table: pd.DataFrame) -> pd.DataFrame:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("artifacts", type=Path, nargs="?", default=ROOT)
-    parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
-    add_dataset_filter(parser)
+    parser = analysis_parser(__doc__)
     args = parser.parse_args(argv)
 
     datasets = completed(args.artifacts, args.datasets, args.seeds)

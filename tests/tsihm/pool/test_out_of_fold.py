@@ -62,3 +62,17 @@ def test_pool_signature_changes_with_the_pool_and_the_fold_count():
     assert pool_signature(pool) != pool_signature(fast_pool(1))
     assert pool_signature(pool) != pool_signature(pool[:2])
     assert pool_signature(pool, cv=5) != pool_signature(pool, cv=3)
+
+
+def test_stored_probabilities_load_back_as_they_were_saved(tmp_path, predictions):
+    path = tmp_path / "oof.npz"
+    np.savez(
+        path,
+        values=predictions.values,
+        model_names=np.array(predictions.model_names),
+        classes=predictions.classes,
+        n_folds=predictions.n_folds,
+    )
+    loaded = OutOfFoldProbabilities.load(path)
+    np.testing.assert_array_equal(loaded.values, predictions.values)
+    assert loaded.model_names == predictions.model_names and loaded.n_folds == predictions.n_folds

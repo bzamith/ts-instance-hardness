@@ -32,6 +32,7 @@ from tsihm.data import (
     add_dataset_arguments,
     check_dataset,
     completed,
+    distance_cost,
     load_ucr,
     selected_datasets,
     smallest_first,
@@ -311,7 +312,7 @@ def run(
             check_dataset(dataset)
             if max_instances is not None and dataset.n_instances > max_instances:
                 raise ValueError(f"{dataset.n_instances} series, more than {max_instances}")
-            cost = distance_cost(dataset)
+            cost = distance_cost(dataset.n_instances, dataset.length)
             if max_cost is not None and cost > max_cost:
                 raise ValueError(f"n^2 * length = {cost:.2e}, more than {max_cost:.0e}")
             for seed in seeds:
@@ -325,11 +326,6 @@ def run(
             progress.skip(f"{name} skipped", len(seeds) - finished)
     _record_skipped(out_dir, datasets, reasons)
     return write_correlations(out_dir, seeds)
-
-
-def distance_cost(dataset: TimeSeriesDataset) -> float:
-    """``n^2 * length``: how the cost of the distance matrices, which dominate the measures, grows."""
-    return float(dataset.n_instances) ** 2 * dataset.X.shape[1]
 
 
 def write_correlations(out_dir: Path, seeds: Sequence[int]) -> dict[str, CorrelationStudy]:

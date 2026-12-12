@@ -1,17 +1,9 @@
 import numpy as np
-import pytest
 
 from study import experiment
 from study.experiment import _pool_predictions, _stored_members
-from tsihm.data import TimeSeriesDataset
 from tsihm.pool import cross_val_pool_probabilities, pool_signature
 from tsihm.pool.classifiers import fast_pool
-
-
-@pytest.fixture
-def toy(noisy_labels):
-    X, y, _ = noisy_labels
-    return TimeSeriesDataset("toy", X, y, np.array([0, 1]))
 
 
 def count_members_run(monkeypatch):

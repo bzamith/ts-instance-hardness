@@ -14,7 +14,6 @@ members at random.
 
 from __future__ import annotations
 
-import argparse
 import itertools
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -24,9 +23,10 @@ import pandas as pd
 from scipy.stats import spearmanr
 
 from study.analysis.report import compare
+from study.analysis.runs import analysis_parser
 from study.progress import Progress
-from study.settings import ROOT, SEEDS
-from tsihm.data import DATASETS, add_dataset_filter, completed, load_ucr
+from study.settings import SEEDS
+from tsihm.data import DATASETS, completed, load_ucr
 from tsihm.evaluation import spearman_against_reference
 from tsihm.pool import OutOfFoldProbabilities
 from tsihm.reference import REFERENCES, reference_hardness
@@ -57,16 +57,6 @@ def restricted(
     )
 
 
-def load_predictions(path: Path) -> OutOfFoldProbabilities:
-    stored = np.load(path, allow_pickle=False)
-    return OutOfFoldProbabilities(
-        stored["values"],
-        [str(name) for name in stored["model_names"]],
-        stored["classes"],
-        int(stored["n_folds"]),
-    )
-
-
 def ablation_rho(
     artifacts: Path,
     datasets: Sequence[str] = DATASETS,
@@ -86,7 +76,7 @@ def ablation_rho(
         y = labels(name)
         for seed in seeds:
             folder = artifacts / f"seed={seed}" / name
-            predictions = load_predictions(folder / "oof_probabilities.npz")
+            predictions = OutOfFoldProbabilities.load(folder / "oof_probabilities.npz")
             measures = pd.read_csv(folder / "measures.csv")
             full = reference_hardness(y, predictions)
             for label, left_out in ablations(predictions.model_names).items():
@@ -146,10 +136,7 @@ def condensed(summary: pd.DataFrame, singles: Sequence[str]) -> pd.DataFrame:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("artifacts", type=Path, nargs="?", default=ROOT)
-    parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
-    add_dataset_filter(parser)
+    parser = analysis_parser(__doc__)
     args = parser.parse_args(argv)
 
     datasets = completed(args.artifacts, args.datasets, args.seeds)

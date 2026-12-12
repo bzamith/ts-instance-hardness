@@ -1,7 +1,8 @@
 """``python -m tsihm.data``: size of every dataset of a group (series, length, classes, smallest class).
 
-Loading downloads what is not cached. The table lets a run be planned before it starts, for
-instance to choose ``--max-instances``.
+``cost`` is ``n^2 * length``, how the cost of the distance matrices grows, which is what the study's
+inclusion criterion (``--max-cost``) is written in. Loading downloads what is not cached. The table
+lets a run be planned before it starts.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import add_dataset_arguments, load_ucr, selected_datasets
+from . import add_dataset_arguments, distance_cost, load_ucr, selected_datasets
 
 
 def inventory(names: Sequence[str]) -> pd.DataFrame:
@@ -29,6 +30,7 @@ def inventory(names: Sequence[str]) -> pd.DataFrame:
                 "dataset": name,
                 "n": d.n_instances,
                 "length": d.length,
+                "cost": distance_cost(d.n_instances, d.length),
                 "classes": d.n_classes,
                 "smallest_class": int(np.bincount(d.y).min()),
                 "has_missing": bool(~np.isfinite(d.X).all()),

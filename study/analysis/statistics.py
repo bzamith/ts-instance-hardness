@@ -11,7 +11,6 @@ From the per-dataset correlation tables of the main experiment:
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -19,9 +18,8 @@ import numpy as np
 import pandas as pd
 
 from study.analysis.report import compare, families
-from study.analysis.runs import correlation_tables, iter_runs
-from study.settings import ROOT, SEEDS
-from tsihm.data import add_dataset_filter, completed
+from study.analysis.runs import analysis_parser, correlation_tables, iter_runs
+from tsihm.data import completed
 from tsihm.evaluation import spearman_against_reference
 from tsihm.evaluation.statistics import leave_one_out_best
 from tsihm.reference import REFERENCES
@@ -111,10 +109,7 @@ def variance_components(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("artifacts", type=Path, nargs="?", default=ROOT)
-    parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
-    add_dataset_filter(parser)
+    parser = analysis_parser(__doc__)
     args = parser.parse_args(argv)
 
     out = args.artifacts / "statistics"

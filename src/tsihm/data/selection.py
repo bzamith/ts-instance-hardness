@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .loading import DATASETS
+from .loading import DATASETS, distance_cost
 
 
 def add_dataset_arguments(parser: argparse.ArgumentParser) -> None:
@@ -36,7 +36,7 @@ def smallest_first(datasets: Sequence[str], inventory: Path) -> list[str]:
     if not inventory.exists():
         return list(datasets)
     sizes = pd.read_csv(inventory, index_col=0)
-    cost = (sizes["n"] ** 2 * sizes["length"]).to_dict()
+    cost = distance_cost(sizes["n"], sizes["length"]).to_dict()
     return sorted(datasets, key=lambda name: cost.get(name, float("inf")))
 
 

@@ -12,7 +12,6 @@ ERP and SBD. The family is the best window measure of the main experiment unless
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
@@ -21,9 +20,8 @@ import numpy as np
 import pandas as pd
 
 from study.analysis.focus import PRIMARY, WINDOW_FAMILIES, best_window_family
-from study.analysis.runs import correlation_tables, rho_by_variant
-from study.settings import ROOT, SEEDS
-from tsihm.data import add_dataset_filter, completed, load_ucr
+from study.analysis.runs import analysis_parser, correlation_tables, not_larger_than, rho_by_variant
+from tsihm.data import completed, load_ucr
 from tsihm.evaluation.statistics import paired_comparison
 from tsihm.measures.classic import neighbors
 from tsihm.measures.pipeline import WINDOW_DISTANCES
@@ -131,9 +129,7 @@ def sensitivity_rho(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("artifacts", type=Path, nargs="?", default=ROOT)
-    parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
+    parser = analysis_parser(__doc__)
     parser.add_argument("--family", choices=list(WINDOW_FAMILIES), default=None)
     parser.add_argument(
         "--max-instances",
@@ -141,21 +137,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=1000,
         help="larger datasets are left out (O(n^2) per window)",
     )
-    add_dataset_filter(parser)
     args = parser.parse_args(argv)
 
     main_table = correlation_tables(args.artifacts)[PRIMARY]
     family = args.family or best_window_family(main_table)
     print(f"window family: {WINDOW_FAMILIES[family]}")
     datasets = completed(args.artifacts, args.datasets, args.seeds)
-    sizes = {
-        n: len(pd.read_csv(args.artifacts / f"seed={args.seeds[0]}" / n / "references.csv"))
-        for n in datasets
-    }
-    left_out = [n for n, size in sizes.items() if size > args.max_instances]
-    if left_out:
-        print(f"left out ({args.max_instances} series at most): {', '.join(left_out)}")
-    datasets = [n for n in datasets if n not in left_out]
+    datasets = not_larger_than(args.artifacts, datasets, args.seeds[0], args.max_instances)
     for kind, table in sensitivity_rho(args.artifacts, family, datasets, args.seeds).items():
         summary = summarise(table)
         summary.to_csv(args.artifacts / "sensitivity" / f"{family}_{kind}.csv")

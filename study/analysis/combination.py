@@ -15,7 +15,6 @@ scored on every seed and averaged, as in the main experiment.
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -26,9 +25,8 @@ from scipy.spatial.distance import squareform
 from scipy.stats import rankdata
 from sklearn.linear_model import Ridge
 
-from study.analysis.runs import iter_runs
-from study.settings import ROOT, SEEDS
-from tsihm.data import add_dataset_filter, completed
+from study.analysis.runs import analysis_parser, iter_runs
+from tsihm.data import completed
 from tsihm.evaluation.statistics import paired_comparison
 from tsihm.reference import REFERENCES
 
@@ -145,10 +143,7 @@ def measure_clusters(runs: Runs, threshold: float = CLUSTER_DISTANCE) -> pd.Data
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("artifacts", type=Path, nargs="?", default=ROOT)
-    parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
-    add_dataset_filter(parser)
+    parser = analysis_parser(__doc__)
     args = parser.parse_args(argv)
 
     out = args.artifacts / "combination"

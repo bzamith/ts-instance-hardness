@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Splits the datasets of the study between machines of the same type, so each one runs its own list.
 
-    scripts/distribute.py --done artifacts        # writes scripts/distribution/machine_<k>.txt
+    poetry run python scripts/distribute.py --done artifacts        # writes scripts/distribution/machine_<k>.txt
 
 The datasets are dealt out by estimated cost (``n^2 * length``, largest first, always to the machine
 with the least so far), so every machine gets about the same work and starts with its largest
@@ -14,6 +14,8 @@ from __future__ import annotations
 import argparse
 import csv
 from pathlib import Path
+
+from tsihm.data import distance_cost
 
 HERE = Path(__file__).parent
 
@@ -67,7 +69,7 @@ def main() -> None:
     inventory = read_inventory(args.inventory)
     if args.done:
         inventory = {k: v for k, v in inventory.items() if k not in finished(args.done, args.seeds)}
-    cost = {name: n * n * length for name, (n, length) in inventory.items()}
+    cost = {name: distance_cost(n, length) for name, (n, length) in inventory.items()}
     excluded = {name: c for name, c in cost.items() if c > args.max_cost}
     cost = {name: c for name, c in cost.items() if c <= args.max_cost}
 
