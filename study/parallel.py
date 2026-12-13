@@ -4,7 +4,9 @@ Every dataset is its own process with all its seeds (they share the seed-indepen
 its own ``--out`` folder under ``shards/``, so no two processes write the same file; the log of each
 is ``logs/<dataset>.log``. A dataset already finished in ``shards/`` is not started again, so an
 interrupted run is resumed by running the same command. The processes use one thread each: the
-parallelism is across datasets, not inside them.
+parallelism is across datasets, not inside them. The exception is the heaviest datasets (``--solo-above``):
+they run last and one at a time, with every core for the pool members, so they do not share the
+machine with each other.
 
 The bar advances by estimated cost (``(n^2 * length) ** 0.9``, the way the time of a dataset grows),
 not by count: one large dataset weighs far more than a small one, and so does its share of the ETA.
@@ -46,6 +48,11 @@ def weights(names: Sequence[str], inventory: Path) -> dict[str, float]:
     sizes = pd.read_csv(inventory, index_col=0)
     cost = distance_cost(sizes["n"], sizes["length"]).to_dict()
     return {name: float(cost.get(name, 1.0)) ** WEIGHT_EXPONENT for name in names}
+
+
+def smallest_first(names: Sequence[str], weight: dict[str, float]) -> list[str]:
+    """The cheapest datasets first, so results arrive early and the heaviest ones come last."""
+    return sorted(names, key=lambda name: weight[name])
 
 
 def outcome(shards: Path, name: str, seeds: Sequence[int]) -> str | None:
@@ -179,13 +186,23 @@ def run(
     logs: Path,
     inventory: Path,
     source: Path = Path("-"),
+    solo_above: float | None = None,
 ) -> int:
-    """Runs every dataset not already finished, ``parallel`` at a time; returns the failures."""
+    """Runs every dataset not already finished, ``parallel`` at a time; returns the failures.
+
+    The datasets whose ``n^2 * length`` is above ``solo_above`` run afterwards, one at a time, on
+    all the cores.
+    """
     weight = weights(names, inventory)
+    heavy = (
+        {name for name in names if weight[name] > solo_above**WEIGHT_EXPONENT}
+        if solo_above
+        else set()
+    )
     display = Display(len(names), weight, parallel)
     display.header(seeds, source)
     logs.mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, **dict.fromkeys(SINGLE_THREAD, "1")}
+    shared = {**os.environ, **dict.fromkeys(SINGLE_THREAD, "1")}
     failures: dict[str, Path] = {}
     processes: set[subprocess.Popen] = set()
 
@@ -195,7 +212,12 @@ def run(
         if state is None:
             log = logs / f"{name}.log"
             with log.open("w") as handle:
-                process = subprocess.Popen(command(name), stdout=handle, stderr=handle, env=env)
+                args, env = (
+                    (command(name) + ["--jobs", "-1"], os.environ.copy())
+                    if name in heavy
+                    else (command(name), shared)
+                )
+                process = subprocess.Popen(args, stdout=handle, stderr=handle, env=env)
                 processes.add(process)
                 code = process.wait()
                 processes.discard(process)
@@ -206,8 +228,11 @@ def run(
         display.finish(name, state)
 
     try:
+        light = [name for name in smallest_first(names, weight) if name not in heavy]
         with ThreadPoolExecutor(max_workers=parallel) as pool:
-            list(pool.map(work, names))
+            list(pool.map(work, light))
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            list(pool.map(work, smallest_first(sorted(heavy), weight)))
     except KeyboardInterrupt:
         for process in list(processes):
             process.terminate()
@@ -225,6 +250,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--max-cost", type=float, default=None, help="n^2 * length above which to skip"
     )
+    parser.add_argument(
+        "--solo-above",
+        type=float,
+        default=2e9,
+        help="n^2 * length above which a dataset runs alone, last, on all cores (0: never)",
+    )
     parser.add_argument("--shards", type=Path, default=Path("shards"))
     parser.add_argument("--logs", type=Path, default=Path("logs"))
     parser.add_argument("--inventory", type=Path, default=ROOT / "datasets.csv")
@@ -234,7 +265,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     names = [line.strip() for line in args.list.read_text().splitlines() if line.strip()]
     command = experiment_command(seeds, args.shards, args.max_cost)
     raise SystemExit(
-        run(names, args.parallel, command, args.shards, seeds, args.logs, args.inventory, args.list)
+        run(
+            names,
+            args.parallel,
+            command,
+            args.shards,
+            seeds,
+            args.logs,
+            args.inventory,
+            args.list,
+            args.solo_above,
+        )
     )
 
 

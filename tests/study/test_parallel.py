@@ -79,3 +79,31 @@ def test_the_status_line_is_cut_to_the_terminal_width_ignoring_colour_codes(widt
     cut = parallel._fit(line, width)
     visible = cut.replace(parallel.GREEN, "").replace(parallel.RESET, "")
     assert len(visible) == width - 1
+
+
+def test_the_cheapest_datasets_run_first():
+    weight = {"a": 3.0, "b": 1.0, "c": 2.0}
+
+    assert parallel.smallest_first(list(weight), weight) == ["b", "c", "a"]
+
+
+def test_the_heaviest_datasets_run_last_alone_and_on_all_cores(tmp_path):
+    inventory = tmp_path / "inventory.csv"
+    pd.DataFrame(
+        {"n": [10, 10, 1000], "length": [10, 10, 1000]}, index=["a", "b", "big"]
+    ).rename_axis("dataset").to_csv(inventory)
+    shards, order = tmp_path / "shards", tmp_path / "order.txt"
+    record = (
+        "import sys, pathlib;"
+        f"open(r'{order}', 'a').write(sys.argv[1] + ' ' + str('--jobs' in sys.argv) + chr(10))"
+    )
+
+    def command(name):
+        return [sys.executable, "-c", record, name]
+
+    parallel.run(
+        ["big", "a", "b"], 2, command, shards, (0,), tmp_path / "logs", inventory, solo_above=1e6
+    )
+
+    assert order.read_text().splitlines()[-1] == "big True"
+    assert set(order.read_text().splitlines()[:2]) == {"a False", "b False"}

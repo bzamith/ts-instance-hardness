@@ -23,6 +23,10 @@ from .deep import FCNClassifier
 
 PoolMember = tuple[str, BaseEstimator]
 
+#: Sakoe-Chiba radius of the kNN-DTW member, as a fraction of the series length. The best window on
+#: the UCR archive is almost always below 15%, so 20% costs little accuracy and about 2.5x less time.
+DTW_WINDOW = 0.2
+
 
 def _probabilistic_head() -> LogisticRegression:
     """Final estimator with real class probabilities.
@@ -86,7 +90,11 @@ def default_pool(
             (
                 "knn_dtw",
                 KNeighborsTimeSeriesClassifier(
-                    distance="dtw", n_neighbors=5, weights="distance", n_jobs=n_jobs
+                    distance="dtw",
+                    distance_params={"window": DTW_WINDOW},
+                    n_neighbors=5,
+                    weights="distance",
+                    n_jobs=n_jobs,
                 ),
             ),
             (
